@@ -1,6 +1,6 @@
 # Noctari
 
-Compendio local y bilingüe para dirigir partidas con D&D quinta edición de 2014. El repositorio oficial es [aliciaszdev/noctari](https://github.com/aliciaszdev/noctari). El catálogo reconciliado permanece en **0.3.0**. La fase 01C.2 añade un área de preparación PDF con esquema **005** y extractores **1.0**.
+Compendio local y bilingüe para dirigir partidas con D&D quinta edición de 2014. El repositorio oficial es [aliciaszdev/noctari](https://github.com/aliciaszdev/noctari). El catálogo reconciliado permanece en **0.3.0**. La fase 01C.2A añade revisiones PDF conservadas por separado con esquema **006** y extractores **1.1**.
 
 La base se abre en DBeaver como SQLite en `05_Datos/Compendio/noctari_compendium.sqlite`. Las fichas conservan versiones, idioma, procedencia y estado de revisión. La aplicación futura podrá seleccionar fuentes por campaña.
 
@@ -28,6 +28,7 @@ La adquisición requiere red. Con los originales en el almacén, la extracción,
 - [Identidades y traducciones](01_Documentacion/Arquitectura/IDENTIDADES.md)
 - [Extracción y revisión PDF](01_Documentacion/Arquitectura/EXTRACCION_PDF.md)
 - [Auditoría 01C.2](01_Documentacion/Auditorias/FASE_01C2_EXTRACTORES.md)
+- [Validación 01C.2A](01_Documentacion/Auditorias/FASE_01C2A_VALIDACION.md)
 - [Auditoría 01C.1](01_Documentacion/Auditorias/FASE_01C1_IDENTIDADES.md)
 - [Ampliación 01B](01_Documentacion/Auditorias/FASE_01B_AMPLIACION.md)
 - [Resultados de 0.1.0](01_Documentacion/Auditorias/FASE_01_RESULTADOS.md)

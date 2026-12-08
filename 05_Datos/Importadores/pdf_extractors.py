@@ -10,8 +10,9 @@ from manual_review import (
     phase_title, stat_field,
 )
 from pdf_layout import body_lines, paragraphs
+from pdf_text_review import clean_title, distance_mentions, normalize_operands, semantic_mentions
 
-VERSION = "1.0"
+VERSION = "1.1"
 HEADER = {"tiempo de lanzamiento":"casting_time","alcance":"range","componentes":"components","duracion":"duration"}
 FORMULA = re.compile(r"(?<![\w\d])(?:[1-9]\d*)\s*d\s*(?:[1-9]\d*)(?:\s*[+−-]\s*\d+)?(?![\w\d])",re.I)
 BROKEN_DIE = re.compile(r"\b(?:[lI][dD]\s*\d+|\d+[dD][lI][oO]|[lI]\s*d\s*[lI][oO])\b")
@@ -55,7 +56,8 @@ class Candidate:
 
 def heading(b):
     letters = sum(c.isalpha() for c in b.text)
-    return (3<=letters<=86 and len(b.text.split())<=13 and b.text.isupper()
+    capitals = sum(c.isupper() for c in b.text)
+    return (3<=letters<=86 and len(b.text.split())<=13 and capitals/letters>=.63
             and not b.text.endswith((".",",",";")) and b.kind not in ("chapter","footer"))
 
 
@@ -72,7 +74,8 @@ def title_before(rows,end):
         return []
     title = [rows[end-1]]
     for previous in reversed(rows[max(0,end-3):end-1]):
-        if not (heading(previous) and adjoining(previous,title[0]) and previous.font==title[0].font
+        if not (heading(previous) and adjoining(previous,title[0]) and (previous.font==title[0].font
+                or previous.flags==title[0].flags)
                 and abs(previous.size-title[0].size)<2):
             break
         title.insert(0,previous)
@@ -80,12 +83,16 @@ def title_before(rows,end):
 
 
 def make(category,title,kind="entity"):
-    name = " ".join(b.text for b in title)
+    raw_title = " ".join(b.text for b in title)
+    name = clean_title(raw_title)
     item = Candidate(category,name,title[0],kind)
     item.add("raw_name"," ".join(b.raw.strip() for b in title),title,"found")
     item.add("name",name,title,"reconstructed" if len(title)>1 or title[0].text!=title[0].raw else "extracted")
     if len(title)>1:
         item.flags.append("multiline_title")
+    if name!=raw_title:
+        item.add("title_reconstruction",{"original":raw_title,"value":name,"rule":"embedded_heading_punctuation",
+                                          "confidence":"inferred","review":"pending"},title,"reconstructed")
     return item
 
 
@@ -102,7 +109,10 @@ def patch_value(item,path,value,reason):
         item.name = value
 
 
-def numeric_candidates(item,body):
+def numeric_candidates(item,body,*,provenance=None):
+    anchors = {(b.physical,b.ordinal,b.box):b for b in (provenance or body)}
+    def original(b):
+        return anchors[(b.physical,b.ordinal,b.box)]
     formulae, broken, saves, attacks, damage, effects = [],[],[],[],[],[]
     for i,b in enumerate(body):
         if values := FORMULA.findall(b.text):
@@ -129,24 +139,43 @@ def numeric_candidates(item,body):
     for name,pairs in (("dice_candidates",formulae),("saving_ability_candidates",saves),("damage_type_candidates",damage)):
         if pairs:
             item.add(name,list(dict.fromkeys(value for _,values in pairs for value in values)),
-                     [b for b,_ in pairs],"structured")
+                     [original(b) for b,_ in pairs],"structured")
     if attacks:
-        item.add("attack_mentions",[b.text for b in attacks],attacks,"found")
+        item.add("attack_mentions",[b.text for b in attacks],[original(b) for b in attacks],"found")
     if effects:
-        item.add("target_area_effect_mentions",[b.text for b in effects],effects,"found")
+        item.add("target_area_effect_mentions",[b.text for b in effects],[original(b) for b in effects],"found")
     if broken:
         item.flags.append("suspect_dice")
-        item.add("suspect_dice_lines",[b.text for b in broken],broken,"ambiguous")
+        item.add("suspect_dice_lines",[b.text for b in broken],[original(b) for b in broken],"ambiguous")
 
 
 def content(item,body):
     if not body:
         item.flags.append("body_missing")
         return
-    item.add("paragraphs",paragraphs(body),body,"reconstructed")
+    from dataclasses import replace
+    clean = []
+    changes = []
+    for b in body:
+        value,edits = normalize_operands(b.text)
+        clean.append(replace(b,text=value))
+        changes.extend((b,e) for e in edits)
+    rendered = paragraphs(clean)
+    item.add("paragraphs",rendered,body,"reconstructed")
+    if changes:
+        item.add("operand_reconstructions",[e for _,e in changes],[b for b,_ in changes],"reconstructed")
     wrapped = [b for b in body if b.text.endswith(("-","­"))]
     item.add("line_break_candidates",[b.text for b in wrapped],wrapped,"found")
-    numeric_candidates(item,body)
+    numeric_candidates(item,clean,provenance=body)
+    effects = [(raw,e) for raw,b in zip(body,clean) for e in distance_mentions(b.text)]
+    item.add("distances",[e for _,e in effects],[b for b,_ in effects],"structured")
+    mentions = [entry for text in rendered for entry in semantic_mentions(text)]
+    item.add("semantic_mentions",mentions,body,"structured")
+    dealt = sorted({entry["damage_type"] for entry in mentions
+                    if entry["role"]=="dealt" and "damage_type" in entry})
+    item.fields.pop("damage_type_candidates",None)
+    item.evidence.pop("damage_type_candidates",None)
+    item.add("damage_type_candidates",dealt,body,"structured")
     for path,pattern in (("reference_mentions",r"\b(?:consulta|v[ée]ase|como se describe|conjuro de|ap[ée]ndice)\b"),
                          ("exception_mentions",r"^(?:salvo|excepto|sin embargo|si |cuando )"),
                          ("example_mentions",r"^(?:por ejemplo|ejemplo)")):
@@ -168,18 +197,22 @@ def span_body(rows,start,end,limit=115,*,trusted_edges=()):
         b = rows[i]
         if picked:
             last = picked[-1]
-            if not same_region(last,b):
+            crossed = not same_region(last,b)
+            if crossed:
                 editorial_edge = (last.physical,b.physical,b.region) in trusted_edges
-                connected = (b.physical-last.physical in (0,1) and reaches_region_edge(rows,i-1)
-                             and not heading(b) and abs(last.size-b.size)<2.1
-                             and (b.text[0].islower() or last.text.endswith(("-", "­", ",", ":"))))
+                unfinished = last.text.endswith(("-", "­", ",", ":")) or b.text[0].islower()
+                next_page_top = (b.physical==last.physical+1 and b.y<120 and last.y>410 and
+                                 b.font==last.font and end<len(rows) and same_region(rows[end],b))
+                connected = (b.physical-last.physical in (0,1) and not heading(b)
+                             and abs(last.size-b.size)<2.1 and (unfinished or next_page_top))
                 if not editorial_edge and not connected:
                     uncertain = not heading(b)
                     break
             if heading(b) and (b.size>(last.size+2) or not same_region(b,last)):
                 break
         picked.append(b)
-    return picked,uncertain or len(picked)==limit
+    boundary_open = bool(picked) and not picked[-1].text.rstrip().endswith((".","?","!","»",")"))
+    return picked,uncertain or len(picked)==limit or boundary_open
 
 
 def find_spells(rows):
@@ -189,7 +222,8 @@ def find_spells(rows):
             continue
         tier = rows[i-1]
         school = re.search(SPELL_SCHOOL,tier.text,re.I)
-        level = re.search(r"\bnivel\s*([1-9])\b|\b([1-9])(?:[º°o.]|\s)*\s*nivel\b",tier.text,re.I)
+        tier_text = re.sub(r"\bnive[/I]\s+(?=[1-9])","nivel ",tier.text,flags=re.I)
+        level = re.search(r"\bnivel\s*([1-9])\b|\b([1-9])(?:[º°o.]|\s)*\s*nivel\b",tier_text,re.I)
         if not school or not (level or "truco" in normalized(tier.text)):
             continue
         title = title_before(rows,i-1)
@@ -246,13 +280,10 @@ def spells(rows,stops=(),*,source=""):
             item.flags.append("suspect_duration")
         next_heading = anchors[pos+1][0] if pos+1<len(anchors) else len(rows)
         end = min((stop for stop in stops if cursor<=stop<next_heading),default=next_heading)
-        edge_map = {("phb","deseo",235):((235,236,0),),
-                    ("phb","polimorfar",269):((269,270,0),)}
-        edges = edge_map.get((source,normalized(item.name),item.anchor.physical),())
-        desc,uncertain = span_body(rows,cursor,end,trusted_edges=edges)
-        if edges and len({b.physical for b in desc})>1:
-            item.add("documented_continuation",True,[desc[0],*(b for b in desc if b.physical!=desc[0].physical)][:2],
-                     "contrasted")
+        desc,uncertain = span_body(rows,cursor,end)
+        if len({b.physical for b in desc})>1:
+            item.add("documented_continuation",True,[desc[0],next(b for b in desc if b.physical!=desc[0].physical)],
+                     "reconstructed")
         if uncertain:
             item.flags.append("continuation_uncertain")
         higher = next((j for j,b in enumerate(desc) if normalized(b.text).startswith(
@@ -267,13 +298,16 @@ def find_creatures(rows):
     for i,b in enumerate(rows):
         if not ARMOR.match(b.text) or i<2:
             continue
-        subtype = rows[i-1]
-        if not same_region(subtype,b) or abs(subtype.x-b.x)>14 or not 0<=b.y-subtype.y<=subtype.size*3.55:
+        possible = [(j,rows[j]) for j in range(max(1,i-5),i)
+                    if same_region(rows[j],b) and abs(rows[j].x-b.x)<=14 and 0<=b.y-rows[j].y<=rows[j].size*5.5
+                    and (SIZE.search(rows[j].text) or "pequeii" in normalized(rows[j].text))]
+        if not possible:
             continue
-        title = title_before(rows,i-1)
+        sub_no,subtype = possible[-1]
+        title = title_before(rows,sub_no)
         hp = next((row for row in rows[i+1:i+5] if same_region(row,b) and HEALTH.match(row.text)),None)
-        if title and hp and adjoining(title[-1],subtype) and (SIZE.search(subtype.text) or "pequeii" in normalized(subtype.text)):
-            yield i-len(title)-1,i,title,subtype,hp
+        if title and hp and adjoining(title[-1],subtype):
+            yield sub_no-len(title),i,title,subtype,hp
 
 
 def action_sections(item,rows,*,initial="special_abilities"):
@@ -290,6 +324,8 @@ def action_sections(item,rows,*,initial="special_abilities"):
                  ":" not in title and not normalized(title).startswith(("impacto","ataque con","ataque de","si ","cuando ")) and
                  (strong or re.search(r"ataque m[uú]ltiple|recarga|lanzamiento de conjuros",title,re.I)))
         if start:
+            if (phase=="special_abilities" and re.match(r"^(?:ataque (?:m[uú]ltiple|con)|impacto)\b",title+" "+body,re.I)):
+                phase = "actions"
             current = (title,[b],body.strip())
             grouped[phase].append(current)
         elif current:
@@ -298,15 +334,28 @@ def action_sections(item,rows,*,initial="special_abilities"):
         actions = []
         for title,blocks,first in entries:
             text = " ".join([first,*(b.text for b in blocks[1:])]).strip()
-            action = {"name":title,"text":text,"dice":[re.sub(r"\s+","",dice) for dice in FORMULA.findall(text)]}
+            text,changes = normalize_operands(text)
+            repaired_title,title_changes = normalize_operands(title)
+            action = {"name":repaired_title,"text":text,"dice":[re.sub(r"\s+","",dice) for dice in FORMULA.findall(text)]}
+            if changes or title_changes:
+                action["reconstructions"] = changes+title_changes
+            action["mentions"] = semantic_mentions(text)
             for field_name,pattern in (("save_dc",r"\bCD\s*(\d+)\b"),("to_hit",r"([+-]\d+)\s+a impactar"),
                                        ("recharge",r"\brecarga\s*(\d(?:\s*[-–]\s*\d)?)"),
                                        ("per_day",r"\b(\d+)\s*(?:/\s*d[ií]a|veces? por d[ií]a)")):
-                match = re.search(pattern,title+" "+text,re.I)
+                match = re.search(pattern,repaired_title+" "+text,re.I)
                 if match:
                     action[field_name] = match[1]
             actions.append(action)
         item.add(key,actions,[b for _,blocks,_ in entries for b in blocks],"structured")
+
+
+_ABILITY_HEADER = {"fue","des","con","int","sab","car"}
+
+
+def ability_labels(text):
+    parts = normalized(text).split()
+    return bool(parts) and set(parts)<=_ABILITY_HEADER
 
 
 def creatures(rows,stops=(),*,source=""):
@@ -318,14 +367,17 @@ def creatures(rows,stops=(),*,source=""):
         object_type = normalized(subtype.text).startswith(("objeto ","maquina "))
         item = make("summon" if scaled else "equipment" if object_type else "creature",title,
                     "component" if scaled else "entity")
-        item.add("size_and_type",subtype.text,[subtype])
+        subtitle_lines = [b for b in rows[first+len(title):i] if same_region(b,subtype)
+                          and abs(b.size-subtype.size)<2 and abs(b.x-subtype.x)<12]
+        header_type = " ".join(paragraphs(subtitle_lines))
+        item.add("size_and_type",header_type,subtitle_lines)
         # A subtype can contain commas inside parentheses in MPMM.
-        pair = re.split(r",\s*(?![^()]*\))",subtype.text,maxsplit=1)
+        pair = re.split(r",\s*(?![^()]*\))",header_type,maxsplit=1)
         type_text,alignment = pair[0],pair[1] if len(pair)>1 else ""
         size = SIZE.search(type_text)
-        item.add("type",type_text.strip(),[subtype])
-        item.add("size",size[0] if size else None,[subtype])
-        item.add("alignment",alignment.strip(),[subtype])
+        item.add("type",type_text.strip(),subtitle_lines)
+        item.add("size",size[0] if size else None,subtitle_lines)
+        item.add("alignment",alignment.strip(),subtitle_lines)
         item.add("armor_class",rows[i].text.split(":",1)[-1].strip() if scaled else int(armor[1]),[rows[i]],"structured")
         item.add("armor_detail",armor[2].strip(),[rows[i]])
         item.add("hit_points",hp.text.split(":",1)[-1].strip() if scaled else int(raw_hp[1]),[hp],"structured")
@@ -333,24 +385,25 @@ def creatures(rows,stops=(),*,source=""):
             item.add("hit_dice",re.sub(r"\s+","",dice[0]),[hp],"structured")
         next_heading = anchors[pos+1][0] if pos+1<len(anchors) else len(rows)
         end = min((stop for stop in stops if i<stop<next_heading),default=next_heading)
-        # A neighbouring panel only belongs to the creature when the boundary is explicit.
         bounded = []
-        continued_panel = source=="mm" and hp.physical==14 and normalized(item.name)=="aboleth"
-        right_actions = source=="mpmm" and hp.physical==102 and normalized(item.name)=="consorte predilecto drow"
         joined_actions = False
         reached_phase = False
-        for b in rows[i+1:min(end,i+180)]:
+        for index in range(i+1,min(end,i+180)):
+            b = rows[index]
             reached_phase = reached_phase or bool(phase_title(b.text))
             if b.physical>hp.physical:
                 break
-            if b.region!=hp.region and not continued_panel:
-                if right_actions:
-                    joined_actions = joined_actions or phase_title(b.text)=="actions"
-                    if not joined_actions:
-                        continue
-                elif not phase_title(b.text):
+            if b.region!=hp.region and not joined_actions:
+                upcoming = rows[index:min(index+28,end)]
+                phase_available = any(same_region(b,k) and phase_title(k.text) in ("actions","legendary_actions","reactions")
+                                      for k in upcoming)
+                if phase_available and (phase_title(b.text) or re.match(r"^[A-ZÁÉÍÓÚÑ][^.]{2,45}\.\s",b.text)):
+                    joined_actions = True
+                elif phase_available:
+                    continue
+                else:
                     break
-            if reached_phase and heading(b) and b.size>subtype.size+4 and not phase_title(b.text):
+            if reached_phase and heading(b) and not ability_labels(b.text) and b.size>subtype.size+4 and not phase_title(b.text):
                 break
             bounded.append(b)
         after = []
@@ -392,13 +445,15 @@ def creatures(rows,stops=(),*,source=""):
                 item.add("proficiency_bonus",int(bonus[1]),[b],"structured")
             if not in_actions:
                 if (previous_field and b.x>previous_field[1].x+3 and 0<b.y-previous_field[1].y<b.size*1.6
-                    and not field_name and not SCORE.search(b.text) and not phase_title(b.text)):
+                    and not field_name and not SCORE.search(b.text) and not phase_title(b.text) and not ability_labels(b.text)):
                     key,_ = previous_field
                     old_blocks,_ = item.evidence[key]
                     item.add(key,item.fields[key]+" "+b.text,[*old_blocks,b],"reconstructed")
                     previous_field = (key,b)
                 for position,(score,sign) in enumerate(SCORE.findall(b.text)):
                     scores.append((b.x+position*.01,b,int(score),sign.strip().replace(" ","")))
+                if ability_labels(b.text):
+                    previous_field = None
             if phase_title(b.text) or in_actions:
                 in_actions = True
                 after.append(b)
@@ -406,10 +461,12 @@ def creatures(rows,stops=(),*,source=""):
             for key,(_,b,score,modifier) in zip(ABILITIES,sorted(scores,key=lambda value:value[0])):
                 if modifier[-1:] in ("o","O") or not 1<=score<=30:
                     item.flags.append("ability_modifier_ambiguous")
+                    item.add(f"abilities.{key}",{"score":score,"modifier_original":modifier},[b],"ambiguous")
                 else:
                     number = int(modifier.replace("−","-").replace("–","-"))
                     if number!=(score-10)//2:
                         item.flags.append("ability_modifier_mismatch")
+                        item.add(f"abilities.{key}",{"score":score,"modifier":number},[b],"ambiguous")
                     else:
                         item.add(f"abilities.{key}",{"score":score,"modifier":number},[b],"structured")
         else:
@@ -418,11 +475,17 @@ def creatures(rows,stops=(),*,source=""):
             item.flags.append("challenge_not_found")
         if object_type:
             item.flags.append("object_stat_block")
-        if (continued_panel or joined_actions) and any(b.region!=hp.region for b in after):
+        if joined_actions and any(b.region!=hp.region for b in after):
             item.add("documented_panel_continuation",True,[title[0],next(b for b in after if b.region!=hp.region)],
-                     "contrasted")
+                     "reconstructed")
         action_sections(item,after)
         numeric_candidates(item,bounded)
+        action_damage = {m["damage_type"] for key in ("actions","legendary_actions","bonus_actions","reactions")
+                         for a in item.fields.get(key,[]) for m in a.get("mentions",[])
+                         if m["role"]=="dealt" and "damage_type" in m}
+        if action_damage:
+            item.add("damage_type_candidates",sorted(action_damage),after,"structured")
+        item.add("distances",[entry for b in bounded for entry in distance_mentions(b.text)],bounded,"structured")
         if scaled:
             item.add("scaling_mentions",[b.text for b in bounded if "nivel" in normalized(b.text)],bounded,"found")
         if not after:
@@ -433,20 +496,55 @@ def creatures(rows,stops=(),*,source=""):
 def magic_items(rows,stops=()):
     anchors = []
     for i,b in enumerate(rows):
-        match = RARITY.search(b.text)
+        match = RARITY.search(re.sub(r"\)\.\s+", "), ",b.text))
         if not match or not MAGIC_SUBTITLE.match(b.text):
             continue
-        title = title_before(rows,i)
+        near = [(j,previous) for j,previous in enumerate(rows[max(0,i-8):i],max(0,i-8))
+                if adjoining(previous,b) and heading(previous)]
+        if not near:
+            continue
+        last,_ = near[-1]
+        title = title_before(rows,last+1)
         if title and adjoining(title[-1],b):
-            anchors.append((i,title,match))
-    for pos,(i,title,match) in enumerate(anchors):
+            anchors.append((i,rows.index(title[0]),title,match))
+    for pos,(i,start,title,match) in enumerate(anchors):
         item = make("magic_item",title)
         item.add("item_group",rows[i].text[:match.start()].strip(", "),[rows[i]])
         item.add("rarity",match[1],[rows[i]])
-        item.add("attunement_mentioned","sintonizaci" in normalized(rows[i].text),[rows[i]],"structured")
-        end = anchors[pos+1][0]-len(anchors[pos+1][1]) if pos+1<len(anchors) else len(rows)
+        meta = [rows[i]]
+        cursor = i+1
+        while cursor<len(rows) and len(meta)<4 and adjoining(meta[-1],rows[cursor]):
+            complete = " ".join(b.text for b in meta)
+            if complete.count("(")<=complete.count(")") and not rows[cursor].text.startswith("(requiere"):
+                break
+            if heading(rows[cursor]):
+                break
+            meta.append(rows[cursor])
+            cursor += 1
+        subtitle_text = " ".join(b.text for b in meta)
+        header_says = normalized(subtitle_text)
+        if "no requiere sintonizaci" in header_says:
+            item.add("attunement","not_required",meta,"structured")
+        elif "requiere sintonizaci" in header_says:
+            item.add("attunement","required",meta,"structured")
+            item.add("attunement_mentioned",True,meta,"structured")
+            if "sintonizacion con" in header_says or "sintonizacion por" in header_says:
+                item.add("attunement_requirements",subtitle_text,meta,"extracted")
+        else:
+            item.add("attunement","pending",meta,"pending")
+        item.add("subtitle",subtitle_text,meta,"reconstructed" if len(meta)>1 else "extracted")
+        end = anchors[pos+1][1] if pos+1<len(anchors) else len(rows)
         end = min((stop for stop in stops if i<stop<end),default=end)
-        desc,uncertain = span_body(rows,i+1,end,80)
+        if cursor>=end:
+            body,uncertain = [],True
+        else:
+            # Illustration labels on a text-and-image page may be emitted in
+            # the same region as the profile. Test left alignment locally.
+            prose = [b for b in rows[cursor:end]
+                     if (not same_region(b,rows[i]) or abs(b.x-rows[i].x)<=40)
+                     and not (b.size<rows[i].size*.76 and heading(b))]
+            body,uncertain = span_body(prose,0,len(prose),115)
+        desc = body
         if uncertain:
             item.flags.append("continuation_uncertain")
         content(item,desc)
@@ -454,4 +552,4 @@ def magic_items(rows,stops=()):
                            ("sentience_mentions","inteligente"),("restriction_mentions","requisito")):
             hits = [b for b in desc if phrase in normalized(b.text)]
             item.add(key,[b.text for b in hits],hits,"found")
-        yield i-len(title),item
+        yield start,item

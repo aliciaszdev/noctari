@@ -10,7 +10,7 @@ import pymupdf
 from common import normalized
 from documents import PAGE_FLAGS, printed_page
 
-VERSION = "1.0"
+VERSION = "1.1"
 BODY_LIGATURES = str.maketrans({"ﬀ":"ff","ﬁ":"fi","ﬂ":"fl","ﬃ":"ffi","ﬄ":"ffl","ﬆ":"st"})
 
 
@@ -79,6 +79,22 @@ def gutters(blocks, width):
     for _,_,x in sorted(scored,reverse=True):
         if all(abs(x-prev)>width*.16 for prev in cuts):
             cuts.append(x)
+    if not cuts:
+        # A page may have an illustration above a short right column. A shared
+        # vertical interval is then weaker evidence than two stable margins.
+        for x in sorted(centers,key=lambda point:abs(point-width/2)):
+            left = [b for b in long if b.box[2]<x-width*.007]
+            right = [b for b in long if b.x>x+width*.007]
+            crossing = len(long)-len(left)-len(right)
+            if min(len(left),len(right))<6 or crossing>max(3,len(long)//10):
+                continue
+            left_border = median(b.x for b in left)
+            right_border = median(b.x for b in right)
+            if (right_border-left_border>width*.28 and
+                sum(abs(b.x-left_border)<width*.045 for b in left)>=len(left)*.68 and
+                sum(abs(b.x-right_border)<width*.045 for b in right)>=len(right)*.68):
+                cuts.append(x)
+                break
     return sorted(cuts)
 
 
@@ -88,7 +104,8 @@ def layout(blocks,width,height):
     for native,b in enumerate(blocks,1):
         normalized_text = normalized(b.text)
         edge = b.y>=height*.925 or b.box[3]<=height*.035
-        if edge and (len(b.text)<8 or normalized_text.startswith(("capitulo","apendice"))):
+        if edge and (len(b.text)<8 or normalized_text.startswith(("capitulo","apendice"))
+                     or b.y>=height*.95 and b.size<=median_size*.9):
             kind = "footer" if b.y>=height*.925 else "page_number"
         elif not any(c.isalnum() for c in b.text):
             kind = "decoration"
@@ -162,6 +179,15 @@ def page_data(book,document,page,ocr=False):
         # The lack of a reliable gutter is recorded separately from a verified single-column page.
         flags.append("no_reliable_gutter")
     images = [box(i["bbox"]) for i in page.get_image_info()]
+    if not ordered:
+        # Raster or decorative vector content is not necessarily a failure.
+        coverage = max(((x1-x0)*(y1-y0)/(width*height) for x0,y0,x1,y1 in images),default=0)
+        if page.number<3 or page.number>=len(document)-2:
+            flags.append("front_or_back_matter_review")
+        elif coverage>.40:
+            flags.append("image_or_scan_review")
+        elif not images:
+            flags.append("blank_or_vector_review")
     graphic_types = {}
     for kind,_ in page.get_bboxlog():
         if "path" in kind or kind=="fill-shade":

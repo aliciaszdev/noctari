@@ -38,3 +38,11 @@ La migración 005 crea tablas y vistas aditivas. Las migraciones 001–004 conse
 El caché de página se identifica por documento, huella, versión de diseño y política de OCR. La receta especializada incorpora las versiones, el alcance físico y la política del piloto. Las páginas se escriben en lotes de 16. Cada grupo de candidatos de un manual se actualiza junto con su marcador de finalización. Un bloqueo del sistema impide dos escritores de extracción simultáneos. Al retomar un proceso interrumpido, se reutilizan las páginas que ya se confirmaron.
 
 El ID del candidato depende de la huella y del anclaje de página, no del nombre ni de un número de fila de SQLite. Un cambio físico puede generar un candidato distinto. La receta permite recalcular los resultados especializados de un manual usando su caché. Los comandos de esta fase no realizan una incorporación al compendio activo.
+
+## Revisiones 01C.2A
+
+La migración 006 conserva los resultados anteriores y añade `pdf_revision`, `pdf_review_page`, `pdf_review_block`, `pdf_review_candidate`, `pdf_review_field`, `pdf_review_cell` y `pdf_review_issue`. `pdf-audit` extrae sobre una copia de trabajo en la caché privada y escribe una revisión en una transacción. La clave de revisión incluye la huella de partida, huellas documentales, recetas y versiones del flujo. Editar las reglas de validación puede generar otra revisión sin invalidar la geometría. La evidencia de la revisión mantiene rutas de campo literales, incluidas las claves con punto como `abilities.wisdom`.
+
+El validador independiente comprueba tipos, intervalos, vínculos, solapamientos, acciones, tablas, encabezados, continuidad y efectos de daño. Los registros con incidencias críticas quedan bloqueados. Los estados de campo y celda distinguen lo observado de lo reconstruido y lo pendiente. Las reconstrucciones tipográficas como `CD l3` tienen el valor original, la regla y un estado de revisión. La numeración y los espacios de conjuro sin una lectura fiable permanecen sin reconstruir.
+
+La caché de trabajo se separa operativamente del catálogo, pero los resultados quedan en la misma base local para consultas de DBeaver. Esto permite conservar el piloto anterior y acotar futuras reejecuciones. La copia de recuperación `antes-fase-01c2a.sqlite` devuelve al esquema 005. Las bases y los informes detallados quedan excluidos de Git.

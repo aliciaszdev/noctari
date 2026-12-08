@@ -37,7 +37,7 @@ class FixtureDatabase(unittest.TestCase):
 
     def test_migrations_reapply_without_changes(self):
         migrate(self.db)
-        self.assertEqual(self.db.execute("SELECT count(*) FROM migration").fetchone()[0],5)
+        self.assertEqual(self.db.execute("SELECT count(*) FROM migration").fetchone()[0],6)
         self.assertTrue(validate(self.db)["ok"])
 
     def test_import_idempotence_and_accent_search(self):

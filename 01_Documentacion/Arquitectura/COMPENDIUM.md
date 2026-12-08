@@ -6,9 +6,9 @@ Python 3.11 compila un catálogo local en SQLite con SQL estricto, JSON1 y FTS5.
 
 | Componente | Versión | Compatibilidad |
 |---|---|---|
-| Compendio | 0.3.0 | Migraciones 001–005 y catálogo mecánico 0.2.0 |
-| Migraciones de compendio | 5 | SQLite 3.39 o superior con FTS5 y JSON1. |
-| Extractores PDF | 1.0 | Área de preparación y revisión local de 01C.2. |
+| Compendio | 0.3.0 | Migraciones 001–006 y catálogo mecánico 0.2.0 |
+| Migraciones de compendio | 6 | SQLite 3.39 o superior con FTS5 y JSON1. |
+| Extractores PDF | 1.1 | Preparación y validación de revisiones PDF, con historial de 01C.2. |
 | Catálogo y esquema de mecánicas | 0.2.0 | Solo casos del reglamento 2014. |
 | Formato inicial de campaña | 0.1.0 | Prototipo SQL independiente para plantillas y estado variable. |
 | Aplicación y motor | Fase pendiente | Los datos son declarativos. Los casos aún requieren un intérprete y pruebas funcionales. |

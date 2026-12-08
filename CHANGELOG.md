@@ -2,6 +2,13 @@
 
 Repositorio oficial [aliciaszdev/noctari](https://github.com/aliciaszdev/noctari).
 
+## Extractores PDF 1.1 · 2026-12-08 · desarrollo
+
+- Mejoras en separación de cabeceras, continuaciones, lectura de metadatos de objetos y distinción entre acciones y rasgos pasivos.
+- Normalización contextual de operandos, distancias, roles documentales de daño y cotejo OCR de celdas puntuales.
+- Migración 006 con revisiones PDF inmutables, revisión de propiedad y validadores independientes. Las incidencias críticas bloquean candidatos.
+- Auditoría comparativa con regresiones y evaluación separada. La aprobación de 01C.2A sigue pendiente de los controles documentados.
+
 ## Extractores PDF 1.0 · 2026-12-08 · desarrollo
 
 - Migración 005 para inventario físico, reconstrucción visual, caché incremental, candidatos, celdas y evidencias con valores recuperables.

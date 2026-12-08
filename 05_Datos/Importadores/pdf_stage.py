@@ -24,25 +24,15 @@ from pdf_tables import VERSION as TABLE_VERSION, join_table_segments, tables, ve
 VERSIONS = {"layout":LAYOUT_VERSION,"extractors":EXTRACTOR_VERSION,"tables":TABLE_VERSION,
             "pymupdf":pymupdf.VersionBind}
 PILOT = {
-    "phb": ((19,23),(48,52),(127,132),(146,148),(150,157),(166,173),(195,197),
+    "phb": ((19,23),(48,52),(127,134),(146,148),(150,157),(166,174),(195,197),
             (219,221),(227,232),(233,237),(253,255),(264,272),(281,284)),
-    "dmg": ((143,145),(181,184),(199,202),(257,260)),
+    "dmg": ((143,145),(181,185),(199,203),(257,260)),
     "mm": ((13,16),(98,103),(188,190),(205,208),(343,346)),
     "tce": ((11,14),(79,84),(110,116)),
     "xge": ((7,9),(16,18),(23,25),(73,77),(165,172)),
     "mpmm": ((10,12),(102,104),(139,142)),
 }
-PILOT_QUALITY = "1.4"
-SELECTED_CORRECTIONS = {
-    ("phb",265,"ula atronadora"):("Ola atronadora","Cabecera visible contrastada en la impresión local y en el DRS 5.1."),
-    ("phb",254,"in detectable"):("Indetectable","Cabecera visible contrastada y denominada en el DRS 5.1."),
-    ("phb",255,"1 nvisibilidad"):("Invisibilidad","Cabecera visible contrastada y denominada en el DRS 5.1."),
-    ("xge",8,"colegio de jos susurros"):("Colegio de los Susurros","Tabla editorial cotejada con el encabezado del capítulo."),
-    ("xge",17,"c olegio de los susurro s"):("Colegio de los Susurros","Espaciado contrastado en la cabecera renderizada."),
-    ("phb",196,"tiradas de ata ue"):("Tiradas de ataque","Glifo recuperado del encabezado renderizado."),
-    ("xge",75,"magia de los elfo s de los b o sques"):("Magia de los elfos de los bosques","Espaciado y continuidad cotejados en la cabecera renderizada."),
-}
-KNOWN_FLAGS = ("guivemo","jos susurros","1 nvisibilidad","1 ndetectable","ula atronadora","tiradas de ata ue")
+PILOT_QUALITY = "2.2"
 
 
 @contextmanager
@@ -195,6 +185,7 @@ class Resolver:
         self.source = sid
         self.anchor = defaultdict(list)
         self.labels = defaultdict(set)
+        self.documented = defaultdict(set)
         for r in db.execute("""SELECT r.*,l.lang,l.name,e.category,s.level,s.school,c.armor_class,c.hp,
                              json_extract(v.payload,'$.parent_entity') AS parent
                              FROM canonical_record r JOIN entity_version v ON v.id=r.version_id
@@ -204,7 +195,11 @@ class Resolver:
             self.anchor[(r["page"],r["category"])].append(r)
         for r in db.execute("""SELECT l.canonical_id,l.name,e.category FROM canonical_label l
                                JOIN canonical_entity e ON e.id=l.canonical_id WHERE l.lang='es'"""):
-            self.labels[(r["category"],normalized(r["name"]))].add(r["canonical_id"])
+            self.labels[(r["category"],normalized(r["name"]).replace(" ",""))].add(r["canonical_id"])
+        for r in db.execute("""SELECT r.canonical_id,n.page,n.name FROM identity_name n
+                               JOIN canonical_record r ON r.version_id=n.version_id
+                               WHERE n.source_id=? AND n.lang='es' AND n.page IS NOT NULL AND r.active""",(sid,)):
+            self.documented[(r["canonical_id"],r["page"])].add(r["name"])
 
     def resolve(self,item):
         if item.category in ("heading","table"):
@@ -216,7 +211,7 @@ class Resolver:
         if item.category=="lair":
             anchors = anchors+self.anchor[(physical-1,category)]
         same = [r for r in anchors if normalized(r["name"])==name]
-        named = self.labels[(category,name)]
+        named = self.labels[(category,name.replace(" ",""))]
         if not same and named:
             same = [r for r in anchors if r["canonical_id"] in named and r["kind"] not in ("alias","reference","fragment","heading")]
         if item.category=="spell":
@@ -243,6 +238,11 @@ class Resolver:
 
 def stage_item(db,run_id,document_key,version,resolver,item):
     status,target,origin,detail = resolver.resolve(item)
+    alternatives = resolver.documented[(target,item.anchor.physical)]
+    if len(alternatives)==1:
+        corrected = next(iter(alternatives))
+        if normalized(corrected)!=normalized(item.name):
+            patch_value(item,"name",corrected,"Nombre documentado de la misma identidad, fuente y página del catálogo previo.")
     if detail.get("source_kind")=="revision" and item.category=="creature":
         item.kind = "revision"
     identity = digest([document_key,item.anchor.physical,item.anchor.ordinal,item.category,
@@ -262,10 +262,10 @@ def stage_item(db,run_id,document_key,version,resolver,item):
     ))
 
 
-def stage_range(db,run_id,document_id,book,document,metadata,selected,layout_key):
+def stage_range(db,run_id,document_id,book,document,metadata,selected,layout_key,*,cell_ocr=False):
     if not selected:
         return {"cached":False,"candidates":0,"elapsed_ms":0,"extractor_ms":{}}
-    recipe = digest([VERSIONS,PILOT_QUALITY,layout_key,selected])
+    recipe = digest([VERSIONS,PILOT_QUALITY,layout_key,selected,cell_ocr])
     exists = db.execute("SELECT candidate_count FROM pdf_recipe WHERE document_id=? AND fingerprint=?",
                         (document_id,recipe)).fetchone()
     if exists:
@@ -279,9 +279,34 @@ def stage_range(db,run_id,document_id,book,document,metadata,selected,layout_key
     all_items = []
     timings = Counter()
     verified = metadata["edition_verified"]
+    ocr_pages = {}
+    def read_cell(page,rect):
+        if page.number not in ocr_pages:
+            try:
+                ocr_pages[page.number] = windows_page_words(page,"es-ES")
+            except (OSError,ValueError,RuntimeError,subprocess.TimeoutExpired):
+                ocr_pages[page.number] = {"lines":[]}
+        left,top,right,bottom = rect
+        words = [w["text"] for line in ocr_pages[page.number]["lines"] for w in line["words"]
+                 if left<=(w["bbox"][0]+w["bbox"][2])/2<=right and top<=(w["bbox"][1]+w["bbox"][3])/2<=bottom]
+        return " ".join(words)
     for group in consecutive(selected):
         blocks = {physical:load_blocks(db,page_id,physical) for physical,page_id in group}
-        rows = [b for part in blocks.values() for b in body_lines(part)]
+        prepared_tables = []
+        grids = defaultdict(list)
+        for physical,region in blocks.items():
+            records = list(tables(document[physical-1],region,sid,edition_verified=verified,
+                                  ocr_cell=read_cell if cell_ocr else None))
+            if sid in ("dmg","xge") and region and physical in (144,166):
+                records.extend(vector_table(document[physical-1],region))
+            prepared_tables.extend(records)
+            for record in records:
+                if record.category=="table" and "table_bounds" in record.fields:
+                    grids[physical].append(record.fields["table_bounds"])
+        def table_text(b):
+            return any(x0-2<=b.x<x1 and y0-2<=b.y<y1 and b.box[2]<=x1+8
+                       for x0,y0,x1,y1 in grids[b.physical])
+        rows = [b for part in blocks.values() for b in body_lines(part) if not table_text(b)]
         starts = list(find_creatures(rows))
         spell_starts = list(find_spells(rows))
         def capture(name,generator):
@@ -302,36 +327,41 @@ def stage_range(db,run_id,document_id,book,document,metadata,selected,layout_key
                 item.add("spell_heading",owners[0].name,[owners[0].anchor],"found")
         all_items.extend(item for _,item in localized_spells+profiles)
         all_items.extend(item for _,item in capture("magic_items",magic_items(rows,{i for i,*_ in spell_starts+starts})))
-        all_items.extend(item for _,item in capture("backgrounds",backgrounds(rows,sid)))
+        background_profiles = capture("backgrounds",backgrounds(rows,sid if verified else ""))
+        all_items.extend(item for _,item in background_profiles)
         ruled = capture("class_race_feat_rules",options(rows,sid if verified else "",paths))
         reserved = {(item.anchor.page_id,item.anchor.ordinal) for _,item in localized_spells+profiles}
         all_items.extend(item for _,item in ruled if (item.anchor.page_id,item.anchor.ordinal) not in reserved)
         all_items.extend(item for _,item in capture("lair",lair(rows,[item for _,item in profiles])))
-        for physical,region in blocks.items():
-            all_items.extend(capture("tables",tables(document[physical-1],region,sid,edition_verified=verified)))
-            if sid in ("dmg","xge") and region and physical in (144,166):
-                all_items.extend(capture("vector_grids",vector_table(document[physical-1],region)))
+        random_owners = {}
+        for table in prepared_tables:
+            if table.category!="table":
+                continue
+            table.context["owner_status"] = "pending"
+            x,y,*_ = table.fields.get("table_bounds",table.anchor.box)
+            if table.fields.get("table_type") in ("personality","ideal","bond","flaw"):
+                predecessors = [profile for _,profile in background_profiles
+                                if profile.anchor.physical==table.anchor.physical and profile.anchor.y<=y+4
+                                and profile.anchor.x<=x]
+                column_key = (table.anchor.physical,round(x/25))
+                if len(predecessors)==1:
+                    random_owners[column_key] = predecessors[0]
+                if owner := random_owners.get(column_key):
+                    table.context.update(owner_status="proposed",owner_title=owner.name,owner_category=owner.category,
+                                         owner_ordinal=owner.anchor.ordinal)
+                    table.add("documentary_owner",owner.name,[owner.anchor],"found")
+            elif table.fields.get("table_type") in ("equipment","weapon","armor","tool","treasure","feat_index"):
+                path = paths.get(table.anchor.physical,[])
+                if path:
+                    table.context.update(owner_status="section",owner_title=path[0])
+                    table.add("documentary_owner",path[0],[table.anchor],"found")
+        all_items.extend(prepared_tables)
     by_id = {}
     for item in join_table_segments(all_items):
         coords = (item.anchor.page_id,item.anchor.ordinal,item.category,item.context.get("table_key"),
                   item.context.get("table_row"))
         if coords in by_id:
             continue
-        fix = SELECTED_CORRECTIONS.get((sid,item.anchor.physical,normalized(item.name))) if verified else None
-        if verified and sid=="xge" and item.anchor.physical==17 and normalized(item.name).replace(" ","")=="colegiodelossusurros":
-            fix = ("Colegio de los Susurros","Espaciado contrastado en la cabecera renderizada.")
-        if fix:
-            patch_value(item,"name",fix[0],fix[1])
-        elif any(flag in normalized(item.name) for flag in KNOWN_FLAGS):
-            item.flags.append("known_heading_error")
-        if (verified and sid=="phb" and item.anchor.physical==235 and normalized(item.name)=="deseo"
-            and item.fields.get("duration")=="[nstantáneo"):
-            patch_value(item,"duration","Instantáneo","Inicial cotejada en el PDF renderizado.")
-            item.flags.remove("suspect_duration")
-        if (verified and sid=="phb" and item.anchor.physical==196 and normalized(item.name)=="tiradas de ataque"
-            and any("ld20" in paragraph for paragraph in item.fields.get("paragraphs",[]))):
-            corrected = [paragraph.replace("lanza ld20","lanza 1d20") for paragraph in item.fields["paragraphs"]]
-            patch_value(item,"paragraphs",corrected,"Dado 1d20 cotejado en el inicio de la sección renderizada.")
         by_id[coords] = item
     with db:
         # Publication of the staged snapshot and the associated cache marker is atomic.
@@ -341,7 +371,8 @@ def stage_range(db,run_id,document_id,book,document,metadata,selected,layout_key
         for item in by_id.values():
             stage_item(db,run_id,document_key,EXTRACTOR_VERSION,resolver,item)
         db.execute("INSERT INTO pdf_recipe VALUES(?,?,?,?)",(document_id,recipe,run_id,len(by_id)))
-    return {"cached":False,"candidates":len(by_id),"elapsed_ms":(time.perf_counter()-started)*1000,"extractor_ms":dict(timings)}
+    return {"cached":False,"candidates":len(by_id),"elapsed_ms":(time.perf_counter()-started)*1000,
+            "extractor_ms":dict(timings),"ocr_pages":len(ocr_pages)}
 
 
 def consecutive(selected):
@@ -371,7 +402,7 @@ def working_set():
     return counters.peak if measured else None
 
 
-def run(db,path,scope,selected=(),*,ocr=False):
+def run(db,path,scope,selected=(),*,ocr=False,cell_ocr=False,report_folder=REPORTS):
     layout_key = f"{LAYOUT_VERSION}:{pymupdf.VersionBind}:{'ocr' if ocr else 'native'}"
     started = time.perf_counter()
     with extraction_lock(path):
@@ -399,7 +430,7 @@ def run(db,path,scope,selected=(),*,ocr=False):
                                 cache_hits += cached
                                 if scope=="pilot" and p+1 in enabled_pages:
                                     chosen.append((p+1,page_id))
-                    stages = stage_range(db,run_id,doc_id,book,document,metadata,chosen,layout_key)
+                    stages = stage_range(db,run_id,doc_id,book,document,metadata,chosen,layout_key,cell_ocr=cell_ocr)
                     output["documents"][sid] = {"pages":pages,"cached_pages":cache_hits,"page_ms":page_ms,
                                                 "edition_verified":metadata["edition_verified"],"pilot_pages":len(chosen),
                                                 "seconds":time.perf_counter()-start,"specialized":stages}
@@ -413,7 +444,7 @@ def run(db,path,scope,selected=(),*,ocr=False):
         with db:
             db.execute("""UPDATE pdf_run SET status='complete',finished=strftime('%Y-%m-%dT%H:%M:%fZ','now'),
                        metrics=? WHERE id=?""",(compact(output),run_id))
-        write_json(REPORTS/f"phase01c2_run_{run_id}.json",output)
+        write_json(report_folder/f"phase01c2_run_{run_id}.json",output)
         return output
 
 
@@ -465,13 +496,17 @@ def ocr_review(db,source,physical,language):
     path = ROOT/json.loads(row["metadata"])["file"]
     if sha(path)!=row["digest"]:
         raise ValueError("El PDF local ha cambiado. Vuelve a analizar el documento antes de comparar OCR.")
+    with pymupdf.open(path) as document:
+        return {**windows_page_words(document[physical-1],language),"digest":row["digest"]}
+
+
+def windows_page_words(page,language):
     if os.name!="nt":
         raise ValueError("El comparador de revisión utiliza OCR local de Windows")
     started = time.perf_counter()
-    with tempfile.TemporaryDirectory() as temporary, pymupdf.open(path) as document:
-        page = document[physical-1]
+    with tempfile.TemporaryDirectory() as temporary:
         scale = min(3.0,3000/max(page.rect.width,page.rect.height))
-        page.get_pixmap(matrix=pymupdf.Matrix(scale,scale),alpha=False).save(Path(temporary)/f"{physical}.png")
+        page.get_pixmap(matrix=pymupdf.Matrix(scale,scale),alpha=False).save(Path(temporary)/f"{page.number+1}.png")
         command = ["powershell.exe","-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-File",
                    str(Path(__file__).with_name("ocr_windows.ps1")),"-ImageFolder",temporary,"-Language",language,"-Coordinates"]
         result = subprocess.run(command,capture_output=True,encoding="utf-8",timeout=30,check=False)
@@ -482,5 +517,5 @@ def ocr_review(db,source,physical,language):
             for word in line["words"]:
                 rendered = pymupdf.Rect(*(coord/scale for coord in word["bbox"]))
                 word["bbox"] = list(rendered*page.derotation_matrix)
-        return {**data,"method":"windows-ocr","language":language,"digest":row["digest"],
+        return {**data,"method":"windows-ocr","language":language,
                 "elapsed_ms":(time.perf_counter()-started)*1000}

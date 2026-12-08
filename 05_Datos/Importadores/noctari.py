@@ -181,6 +181,9 @@ def main(argv=None):
     pdf_report = commands.add_parser("pdf-report")
     pdf_report.add_argument("--baseline",type=Path,default=DATA/"Backups/antes-fase-01c2.sqlite")
     pdf_report.add_argument("--reference",type=Path)
+    pdf_audit = commands.add_parser("pdf-audit")
+    pdf_audit.add_argument("--baseline",type=Path,default=DATA/"Backups/antes-fase-01c2a.sqlite")
+    pdf_audit.add_argument("--no-cell-ocr",action="store_true")
     identity = commands.add_parser("identity")
     identity.add_argument("operation",choices=("preview","apply","revert"))
     identity.add_argument("--output",type=Path)
@@ -258,9 +261,18 @@ def main(argv=None):
             result["ok"] = result["ok"] and result["import_comparison"]["ok"]
     elif cmd=="pdf-stage":
         from pdf_stage import run
+        baseline = DATA/"Backups/antes-fase-01c2a.sqlite"
         with closing(connect(path)) as db:
-            prepare(db)
-            result = run(db,path,args.scope,args.manuals,ocr=args.ocr)
+            if path.resolve()==DATABASE.resolve() and baseline.exists():
+                from phase01c2a import execute
+                result = execute(db,path,baseline,scope=args.scope,selected=args.manuals,page_ocr=args.ocr)
+            else:
+                prepare(db)
+                result = run(db,path,args.scope,args.manuals,ocr=args.ocr)
+    elif cmd=="pdf-audit":
+        from phase01c2a import execute
+        with closing(connect(path)) as db:
+            result = execute(db,path,args.baseline,cell_ocr=not args.no_cell_ocr)
     elif cmd=="pdf-review":
         from pdf_stage import ocr_review, render_review, review
         with closing(connect(path,readonly=True)) as db:

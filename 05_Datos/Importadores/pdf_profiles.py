@@ -4,6 +4,7 @@ import re
 from common import normalized
 from manual_review import CLASS_NAMES, CLASS_PAGES, RACE_CHAPTER, SUBRACES, BG
 from pdf_extractors import BG_LABEL, GENERAL, RULE_TERMS, adjoining, content, heading, make, span_body
+from pdf_layout import paragraphs
 
 FEAT_RANGES = {"phb":(167,172),"tce":(80,83),"xge":(74,76)}
 SUBCLASS_PREFIXES = ("colegio de","circulo de","dominio de","senda de","senda del","juramento de",
@@ -40,7 +41,7 @@ def scoped_heading(sid,b):
     if sid in FEAT_RANGES:
         start,end = FEAT_RANGES[sid]
         if start<=page<=end:
-            if sid=="phb" and 9.75<=b.size<=11.35 and (page>167 or b.region>0 or b.y>450):
+            if sid=="phb" and 9.75<=b.size<=12.6 and (page>167 or b.region>0 or b.y>450):
                 return "feat",None
             if sid=="tce" and b.font=="Fd370729":
                 return "feat",None
@@ -97,9 +98,9 @@ def backgrounds(rows,sid):
     for position,(i,b) in enumerate(anchors):
         item = make("background",[b])
         end = anchors[position+1][0] if position+1<len(anchors) else len(rows)
-        # A background's prose and its random tables may occupy separate columns.
         body = [r for r in rows[i+1:min(end,i+180)]
-                if b.physical<=r.physical<=b.physical+2 and r.physical<=143]
+                if b.physical<=r.physical<=b.physical+2 and r.physical<=143
+                and (r.physical>b.physical or r.region==b.region)]
         if len(body)>=179 or end==len(rows):
             item.flags.append("background_end_requires_review")
         fields_by_label(item,body,BG_LABEL)
@@ -109,6 +110,10 @@ def backgrounds(rows,sid):
         variants = [r for r in body if normalized(r.text).startswith("variante ")]
         if variants:
             item.add("variant_headings",[r.text for r in variants],variants,"found")
+        transition = next((pos for pos,r in enumerate(body) if r in variants),len(body))
+        if transition<len(body):
+            item.add("variant_paragraphs",paragraphs(body[transition:]),body[transition:],"reconstructed")
+        body = body[:transition]
         content(item,body)
         yield i,item
 
@@ -141,8 +146,16 @@ def options(rows,sid,chapters):
             item.flags.append("section_may_continue")
         if category=="feat":
             fields_by_label(item,body,{"prerrequisito":"prerequisite","requisito":"prerequisite","requisitos":"prerequisite"})
-            benefits = [line for line in body if line.kind=="list" or "aumenta tu puntuacion" in normalized(line.text)]
-            item.add("benefits",[line.text for line in benefits],benefits,"found")
+            prereq = item.evidence.get("prerequisite",((),None))[0]
+            body = [line for line in body if line not in prereq]
+            benefit_blocks = [line for line in body if line.kind=="list"]
+            if benefit_blocks:
+                benefit_offset = body.index(benefit_blocks[0])
+                benefits = body[benefit_offset:]
+                item.add("benefits",paragraphs(benefits),benefits,"reconstructed")
+            elif body and any(cue in normalized(" ".join(line.text for line in body))
+                              for cue in ("puedes","obtienes","aumenta","tienes")):
+                item.add("benefits",paragraphs(body),body,"reconstructed")
         elif category in ("race","subrace"):
             fields_by_label(item,body,RACE_FIELD)
         elif category in ("class","subclass","class_feature"):
@@ -172,9 +185,19 @@ def lair(rows,anchors):
         else:
             item.flags.append("lair_owner_unconfirmed")
         body = []
-        for following in rows[i+1:i+160]:
-            if following.physical!=b.physical or following.region!=b.region:
+        from manual_review import phase_title
+        for pos,following in enumerate(rows[i+1:i+160],i+1):
+            if following.physical!=b.physical:
                 break
+            if following.region!=b.region:
+                # The next panel can continue the same subsystem and lead into
+                # an effects heading before any new entity title.
+                nearby = [line for line in rows[pos:pos+28]
+                          if line.physical==following.physical and line.region==following.region]
+                if not any(phase_title(line.text)=="regional_effects" for line in nearby) and not any(
+                    phase_title(line.text)=="regional_effects" for line in body
+                ):
+                    break
             if following.size>b.size+2 and heading(following):
                 break
             body.append(following)
@@ -182,7 +205,6 @@ def lair(rows,anchors):
         action_sections(item,body,initial="lair_description")
         sections = {}
         phase = "lair_description"
-        from manual_review import phase_title
         for row in body:
             if marker := phase_title(row.text):
                 phase = marker

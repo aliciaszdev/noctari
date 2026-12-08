@@ -8,7 +8,7 @@ from manual_review import grouped_words
 from pdf_extractors import FORMULA, make
 from pdf_layout import box
 
-VERSION = "1.0"
+VERSION = "1.1"
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,6 +73,10 @@ def value(raw):
     if not raw:
         return None
     plain = raw.strip().replace("−","-").replace("½","1/2").replace("¼","1/4")
+    if normalized(raw) in ("ilimitado","ilimitada","ilimitadas","ilimitados"):
+        return {"mode":"unlimited"}
+    if plain in ("-","–","—","―"):
+        return None
     if re.fullmatch(r"[+-]?\d+",plain):
         return int(plain)
     if re.fullmatch(r"[+-]?\d+/\d+",plain) and int(plain.split("/")[1])!=0:
@@ -82,6 +86,8 @@ def value(raw):
         return {"minimum":int(m[1]),"maximum":int(m[2])}
     if m := re.fullmatch(r"(\d[\d.]*)\s+(po|pp|pc|pe|ppt)",plain,re.I):
         return {"amount":int(m[1].replace(".","")),"currency":m[2].lower()}
+    if m := re.fullmatch(r"(\d+(?:[.,]\d+)?|\d+/\d+)\s*(lb|kg)",plain,re.I):
+        return {"quantity":m[1],"unit":m[2].lower()}
     if FORMULA.fullmatch(plain):
         return {"dice":re.sub(r"\s+","",plain)}
     return raw
@@ -128,7 +134,7 @@ def row_groups(rows):
     return result
 
 
-def progression_rows(rows,repair_first=False):
+def progression_rows(rows,first_reader=None):
     anchors = []
     for pos,row in enumerate(rows):
         labels = row_text(row)
@@ -139,12 +145,12 @@ def progression_rows(rows,repair_first=False):
     if len(anchors)<12:
         return row_groups(rows),[],None
     repair = None
-    if repair_first and [level for _,_,level in anchors]==list(range(2,21)):
+    if first_reader and [level for _,_,level in anchors]==list(range(2,21)):
         for pos,row in enumerate(rows[:anchors[0][0]]):
             labels = row_text(row)
-            if labels[0] is None and labels[1]=="+2" and labels[3]=="2" and labels[4]=="+2":
+            if labels[0] is None and labels[1]=="+2":
                 y = min(word[1] for word in row[1])
-                if 88<=y<=93:
+                if 7<anchors[0][1]-y<36 and first_reader(y)=="1":
                     anchors.insert(0,(pos,y,1))
                     repair = y
                     break
@@ -164,14 +170,20 @@ def nearest(blocks,y,x):
     return min(blocks,key=lambda b:(abs(b.y-y),abs(b.x-x)))
 
 
-def tables(page,blocks,sid,*,edition_verified):
+def tables(page,blocks,sid,*,edition_verified,ocr_cell=None):
     page_id = blocks[0].page_id if blocks else None
     if page_id is None:
         return
     for spec in TABLES.get((sid,page.number+1),()) if edition_verified else ():
         lines = list(cell_words(page,spec))
-        grid,levels,repaired = (progression_rows(lines,repair_first=sid=="phb" and page.number+1==49)
-                                if spec.category=="progression" else (row_groups(lines),[],None))
+        first_reader = (lambda y: ocr_cell(page,(spec.edges[0],y-3,spec.edges[1],y+12))) if ocr_cell else None
+        if spec.category=="progression" and len(spec.columns)>2:
+            grid,levels,repaired = progression_rows(lines,first_reader=first_reader)
+        elif spec.category=="progression":
+            # A feature aligned to a line defines a row, even if its number is missing.
+            grid,levels,repaired = lines,[],None
+        else:
+            grid,levels,repaired = row_groups(lines),[],None
         if len(grid)<2:
             continue
         anchor = nearest(blocks,spec.rect[1],spec.rect[0])
@@ -200,9 +212,19 @@ def tables(page,blocks,sid,*,edition_verified):
                     y1 = max(w[3] for c in row for w in c)
                     rect = box((spec.edges[col],y0,spec.edges[col+1],y1))
                 structured = value(raw)
+                if spec.columns[col]=="level" and raw and re.fullmatch(r"\d\s+\d",raw):
+                    structured = int(raw.replace(" ",""))
                 if repaired is not None and col==0 and ordinal==len(grid)-len(levels):
-                    rect = box((54,repaired-1,84,repaired+10))
-                    structured = 1
+                    rect = box((spec.edges[0],repaired-3,spec.edges[1],repaired+12))
+                    structured = levels[0]
+                elif ocr_cell and raw is None and (levels and ordinal>=len(grid)-len(levels)
+                                                       or spec.category=="progression" and spec.columns[col]=="level" and ordinal>=2):
+                    recovered = ocr_cell(page,rect)
+                    if recovered:
+                        if re.fullmatch(r"\d{1,2}",recovered) and spec.columns[col]!="feature":
+                            structured = int(recovered)
+                        elif recovered in ("-","–","—","―"):
+                            structured = {"mode":"not_applicable"}
                 table.cells.append((ordinal,col,1,1,page_id,rect,raw,structured))
             anchor_rows.append(nearest(blocks,min(w[1] for c in row for w in c),spec.rect[0]))
         if levels:
@@ -214,15 +236,16 @@ def tables(page,blocks,sid,*,edition_verified):
         if repaired is not None:
             row = len(grid)-len(levels)
             table.add("reconstructed_cells",[{"row":row,"column":0,"value":1,
-                      "reason":"Nivel 1 cotejado en la página renderizada; el texto nativo carece de ese glifo."}],
-                      [anchor_rows[row]],"contrasted")
+                      "reason":"Número recuperado por OCR de la celda vacía y validado contra la secuencia."}],
+                      [anchor_rows[row]],"reconstructed")
         table.add("observed_row_labels",[row_text(row)[0] for row in grid],anchor_rows,"found")
         yield table
         if spec.category not in ("weapon","armor","equipment","tool"):
             continue
         for ordinal,row in enumerate(grid):
             vals = row_text(row)
-            if not vals[0] or not isinstance(value(vals[1]),dict) or "currency" not in value(vals[1]):
+            has_price = isinstance(value(vals[1]),dict) and "currency" in value(vals[1])
+            if not vals[0] or not has_price and (not vals[2] or ordinal==0):
                 continue
             row_anchor = anchor_rows[ordinal]
             category = "shield" if spec.category=="armor" and normalized(vals[0]).startswith("escudo") else spec.category
@@ -232,6 +255,8 @@ def tables(page,blocks,sid,*,edition_verified):
             equipment.add("name",vals[0],[row_anchor],"structured")
             equipment.add("table_title",spec.title,[anchor],"found")
             equipment.context.update(table_key=spec.category,table_row=ordinal)
+            if not has_price:
+                equipment.flags.append("price_pending")
             for key,words,raw in zip(spec.columns[1:],row[1:],vals[1:]):
                 if words:
                     x,y,*_ = bounds(words)

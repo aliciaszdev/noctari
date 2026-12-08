@@ -85,3 +85,14 @@ La comparación usa la copia previa a 01C.1 de forma predeterminada. Se puede el
 `pdf-stage pilot phb tce` repite solo los manuales seleccionados. `pdf-review` acepta `--overlay 05_Datos/Informes/Privados/revision.png` y `--ocr-language es-ES` para un contraste local. Guarda siempre el JSON con texto en `05_Datos/Informes` y las imágenes protegidas en su subcarpeta `Privados`. La reconstrucción ordinaria del compendio conserva una copia anterior del archivo completo y permite regenerar el área de preparación con `pdf-stage`.
 
 La [arquitectura](../01_Documentacion/Arquitectura/EXTRACCION_PDF.md) explica la migración, la recuperación y las dependencias. Las [consultas de DBeaver](Validaciones/AUDITORIA_01C2.sql) son de solo lectura. Las pruebas publicadas generan páginas y registros sintéticos. El piloto sobre manuales protegidos se ejecuta localmente y la referencia de evaluación se guarda fuera del repositorio.
+
+## Reextracción con validación · 01C.2A
+
+```powershell
+& $python -X utf8 $noctari pdf-audit
+& $python -X utf8 07_Pruebas/run_tests.py
+```
+
+`pdf-audit` usa `05_Datos/Backups/antes-fase-01c2a.sqlite` como referencia. Conserva las tablas históricas y añade una revisión local con la migración 006. Reutiliza geometría y candidatos ya calculados. `--no-cell-ocr` deshabilita el OCR puntual de celdas en Windows. El inventario de incidencias y la evaluación detallada se guardan en `05_Datos/Informes/phase01c2a_*.json`.
+
+La [auditoría 01C.2A](../01_Documentacion/Auditorias/FASE_01C2A_VALIDACION.md) identifica los resultados y los criterios pendientes. Las [consultas SQL](Validaciones/AUDITORIA_01C2A.sql) permiten comparar ambas revisiones sin escribir en la base.
