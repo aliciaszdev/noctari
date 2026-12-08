@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory=$true)][string]$ImageFolder,
-    [ValidateSet('es-ES','en-US')][string]$Language = 'es-ES'
+    [ValidateSet('es-ES','en-US')][string]$Language = 'es-ES',
+    [switch]$Coordinates
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
@@ -35,7 +36,21 @@ foreach ($image in Get-ChildItem -LiteralPath $ImageFolder -Filter '*.png' -File
         $decoder = Wait-Operation ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
         $bitmap = Wait-Operation ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
         $result = Wait-Operation ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
-        [ordered]@{ page = [int]$image.BaseName; text = $result.Text } | ConvertTo-Json -Compress
+        $entry = [ordered]@{ page = [int]$image.BaseName; text = $result.Text }
+        if ($Coordinates) {
+            $entry.lines = @(
+                foreach ($line in $result.Lines) {
+                    $words = @(
+                        foreach ($word in $line.Words) {
+                            $r = $word.BoundingRect
+                            [ordered]@{ text = $word.Text; bbox = @($r.X,$r.Y,($r.X+$r.Width),($r.Y+$r.Height)) }
+                        }
+                    )
+                    [ordered]@{ text = $line.Text; words = $words }
+                }
+            )
+        }
+        $entry | ConvertTo-Json -Compress -Depth 7
     } finally {
         if ($null -ne $bitmap) { $bitmap.Dispose() }
         if ($null -ne $stream) { $stream.Dispose() }

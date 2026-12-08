@@ -2,6 +2,13 @@
 
 Repositorio oficial [aliciaszdev/noctari](https://github.com/aliciaszdev/noctari).
 
+## Extractores PDF 1.0 · 2026-12-08 · desarrollo
+
+- Migración 005 para inventario físico, reconstrucción visual, caché incremental, candidatos, celdas y evidencias con valores recuperables.
+- Piloto documentado sobre conjuros, criaturas, opciones de personaje, equipo, tablas y reglas de los seis manuales locales.
+- Revisión por página con un informe JSON, superposición PNG opcional y contraste OCR local en Windows.
+- Consolida la trazabilidad de la extracción en preparación y conserva el catálogo activo de 01C.1.
+
 ## 0.3.0 · 2026-12-08 · desarrollo
 
 - Migración 004 para redirecciones de identidades, contextos, clasificación de registros, configuraciones y evidencia de nombres acreditados.

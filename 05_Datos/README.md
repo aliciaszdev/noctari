@@ -71,3 +71,17 @@ $noctari = "05_Datos/Importadores/noctari.py"
 `identity revert` retira la vista reconciliada y deja un registro de la reversión. `identity apply` vuelve a materializar la política vigente sobre los registros originales. Para restaurar el archivo de la fase 01B, ejecuta `noctari.py --db <archivo-nuevo> restore 05_Datos/Backups/antes-fase-01c1.sqlite`; el destino debe ser nuevo. Conserva el informe de previsualización local, pues incluye identificadores y referencias de las fuentes.
 
 La comparación usa la copia previa a 01C.1 de forma predeterminada. Se puede elegir otra con `identity-report --baseline <archivo>`. Añade `--measure-imports` para repetir la compilación comparativa, reimportar 5e Bits y comprobar la equivalencia del catálogo reconstruido. Las [consultas de DBeaver](Validaciones/AUDITORIA_01C1.sql) permiten verificar métricas y decisiones en SQLite.
+
+## Preparación de PDFs · 01C.2
+
+```powershell
+& $python -X utf8 $noctari pdf-stage inventory
+& $python -X utf8 $noctari pdf-stage pilot
+& $python -X utf8 $noctari pdf-review xge 75 --output 05_Datos/Informes/phase01c2_review_xge75.json
+& $python -X utf8 $noctari pdf-report --reference 05_Datos/Informes/phase01c2_reference.json
+& $python -X utf8 07_Pruebas/run_tests.py
+```
+
+`pdf-stage pilot phb tce` repite solo los manuales seleccionados. `pdf-review` acepta `--overlay 05_Datos/Informes/Privados/revision.png` y `--ocr-language es-ES` para un contraste local. Guarda siempre el JSON con texto en `05_Datos/Informes` y las imágenes protegidas en su subcarpeta `Privados`. La reconstrucción ordinaria del compendio conserva una copia anterior del archivo completo y permite regenerar el área de preparación con `pdf-stage`.
+
+La [arquitectura](../01_Documentacion/Arquitectura/EXTRACCION_PDF.md) explica la migración, la recuperación y las dependencias. Las [consultas de DBeaver](Validaciones/AUDITORIA_01C2.sql) son de solo lectura. Las pruebas publicadas generan páginas y registros sintéticos. El piloto sobre manuales protegidos se ejecuta localmente y la referencia de evaluación se guarda fuera del repositorio.

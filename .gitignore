@@ -49,5 +49,6 @@ vendor/
 /01_Documentacion/Prompts/FASE_01_COMPENDIO.md
 /01_Documentacion/Prompts/FASE_01B_COMPENDIO.md
 /01_Documentacion/Prompts/FASE_01C1_IDENTIDADES.md
+/01_Documentacion/Prompts/FASE_01C2_EXTRACTORES.md
 /08_Versiones/**
 !**/.gitkeep

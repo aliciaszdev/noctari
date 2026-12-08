@@ -168,6 +168,19 @@ def main(argv=None):
     audit = commands.add_parser("identity-report")
     audit.add_argument("--baseline",type=Path,default=DATA/"Backups/antes-fase-01c1.sqlite")
     audit.add_argument("--measure-imports",action="store_true")
+    pdf = commands.add_parser("pdf-stage")
+    pdf.add_argument("scope",choices=("inventory","pilot"))
+    pdf.add_argument("manuals",nargs="*")
+    pdf.add_argument("--ocr",action="store_true",help="Probar OCR local solo en las páginas señaladas")
+    pdf_review = commands.add_parser("pdf-review")
+    pdf_review.add_argument("manual")
+    pdf_review.add_argument("page",type=int)
+    pdf_review.add_argument("--output",type=Path,required=True)
+    pdf_review.add_argument("--overlay",type=Path)
+    pdf_review.add_argument("--ocr-language",choices=("es-ES","en-US"))
+    pdf_report = commands.add_parser("pdf-report")
+    pdf_report.add_argument("--baseline",type=Path,default=DATA/"Backups/antes-fase-01c2.sqlite")
+    pdf_report.add_argument("--reference",type=Path)
     identity = commands.add_parser("identity")
     identity.add_argument("operation",choices=("preview","apply","revert"))
     identity.add_argument("--output",type=Path)
@@ -243,6 +256,25 @@ def main(argv=None):
         if args.measure_imports:
             result["import_comparison"] = measure_imports(path)
             result["ok"] = result["ok"] and result["import_comparison"]["ok"]
+    elif cmd=="pdf-stage":
+        from pdf_stage import run
+        with closing(connect(path)) as db:
+            prepare(db)
+            result = run(db,path,args.scope,args.manuals,ocr=args.ocr)
+    elif cmd=="pdf-review":
+        from pdf_stage import ocr_review, render_review, review
+        with closing(connect(path,readonly=True)) as db:
+            details = review(db,args.manual,args.page)
+            if args.ocr_language:
+                details["ocr_comparison"] = ocr_review(db,args.manual,args.page,args.ocr_language)
+            write_json(args.output,details)
+            if args.overlay:
+                render_review(db,args.manual,args.page,args.overlay)
+        result = {"ok":True,"file":str(args.output)}
+    elif cmd=="pdf-report":
+        from phase01c2 import report
+        with closing(connect(path,readonly=True)) as db:
+            result = report(db,path,args.baseline,args.reference)
     elif cmd in ("migrate","register"):
         with closing(connect(path)) as db:
             prepare(db)

@@ -6,8 +6,9 @@ Python 3.11 compila un catálogo local en SQLite con SQL estricto, JSON1 y FTS5.
 
 | Componente | Versión | Compatibilidad |
 |---|---|---|
-| Compendio | 0.3.0 | Migraciones 001–004 y catálogo mecánico 0.2.0 |
-| Migraciones de compendio | 4 | SQLite 3.39 o superior con FTS5 y JSON1. |
+| Compendio | 0.3.0 | Migraciones 001–005 y catálogo mecánico 0.2.0 |
+| Migraciones de compendio | 5 | SQLite 3.39 o superior con FTS5 y JSON1. |
+| Extractores PDF | 1.0 | Área de preparación y revisión local de 01C.2. |
 | Catálogo y esquema de mecánicas | 0.2.0 | Solo casos del reglamento 2014. |
 | Formato inicial de campaña | 0.1.0 | Prototipo SQL independiente para plantillas y estado variable. |
 | Aplicación y motor | Fase pendiente | Los datos son declarativos. Los casos aún requieren un intérprete y pruebas funcionales. |
@@ -19,6 +20,8 @@ Cada ocurrencia de origen tiene `external_id`, hash, importación, fuente y esta
 La ampliación 01B añade una etapa incremental. `source_review` guarda el destino de los componentes, referencias, registros redundantes y datos adicionales de cada instantánea. `manual_inventory` conserva la ubicación editorial y la vincula con candidatos normalizados por separado. Los adjuntos de perfiles en español requieren una firma numérica única en ambas fuentes. El alcance de la coincidencia se conserva en sus metadatos.
 
 La fase 01C.1 añade una lectura de [identidades reconciliadas](IDENTIDADES.md) sobre los registros históricos. El catálogo consulta `canonical_entity`. La extracción, la procedencia y las claves de cada versión siguen en las tablas de origen.
+
+La fase 01C.2 añade la [preparación de extractos PDF](EXTRACCION_PDF.md) a SQLite. La migración 005 crea tablas y vistas propias para las páginas, bloques, candidatos y valores. La resolución consulta `canonical_record` y `canonical_label`, y registra la relación propuesta con su versión de origen.
 
 Las distancias del modelo declarativo se expresan en pies. El dato de origen conserva sus unidades, por ejemplo los metros redondeados de algunos PDF. Las fórmulas son árboles con literales, dados, variables controladas y operaciones cerradas. Los casos se validan con JSON Schema 2020-12. En una fase futura se deberá validar límites de evaluación, variables y repetición antes de interpretar una fórmula.
 
