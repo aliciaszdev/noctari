@@ -14,6 +14,7 @@ from common import DATA, DATABASE, REPORTS, compact, connect, decode, migrate, n
 
 sys.path.insert(0,str(DATA / "Validaciones"))
 from reports import generate, validate
+from identity import reconcile
 
 
 def mechanics(db):
@@ -49,7 +50,7 @@ def prepare(db):
         register(db)
 
 
-def build(path, *, only=None, report=True, export_stage=True, include_enrichment=False):
+def build(path, *, only=None, report=True, export_stage=True, include_enrichment=False, reconcile_identities=True):
     from import_data import import_all
 
     with closing(connect(path)) as db:
@@ -59,12 +60,13 @@ def build(path, *, only=None, report=True, export_stage=True, include_enrichment
             from enrich import run
             result.update({f"01b:{source}":details for source,details in run(db,"all").items()})
         mechanics(db)
+        identity = reconcile(db) if reconcile_identities else None
         db.execute("ANALYZE")
         db.commit()
         checks = validate(db)
         if not checks["ok"]:
             raise RuntimeError(compact(checks))
-        return {"sources":result,"totals":generate(db,path) if report else None}
+        return {"sources":result,"identity":identity,"totals":generate(db,path) if report else None}
 
 
 def snapshot(source,target):
@@ -91,6 +93,37 @@ def search(path, text, lang, limit, offset):
     with closing(connect(path,readonly=True)) as db:
         db.create_function("normalized",1,normalized,deterministic=True)
         name_query = normalized(text)
+        canonical = db.execute("SELECT 1 FROM sqlite_schema WHERE name='identity_record'").fetchone()
+        if canonical:
+            return [dict(row) for row in db.execute("""
+                WITH hits AS (
+                    SELECT l.version_id,l.name,l.lang,v.source_id,l.id,0 AS added
+                    FROM label_fts JOIN label l ON l.id=label_fts.rowid
+                    JOIN entity_version v ON v.id=l.version_id
+                    WHERE label_fts MATCH ? AND v.active AND (?='any' OR l.lang=?)
+                    UNION ALL
+                    SELECT n.version_id,n.name,n.lang,n.source_id,n.id,1
+                    FROM identity_name_fts JOIN identity_name n ON n.id=identity_name_fts.rowid
+                    WHERE identity_name_fts MATCH ? AND (?='any' OR n.lang=?)
+                ), candidates AS (
+                    SELECT coalesce(ir.context_id,d.canonical_id,v.entity_id) AS entity_id,
+                           h.name,h.lang,h.source_id,h.id,h.added,
+                           CASE WHEN normalized(h.name)=? THEN 0
+                                WHEN instr(normalized(h.name),?)=1 THEN 1
+                                WHEN instr(normalized(h.name),?)>0 THEN 2 ELSE 3 END AS relevance,
+                           CASE s.authority WHEN 'publisher' THEN 0 WHEN 'publisher_local' THEN 1 ELSE 2 END AS authority
+                    FROM hits h JOIN entity_version v ON v.id=h.version_id
+                    JOIN source s ON s.id=h.source_id
+                    LEFT JOIN identity_record ir ON ir.version_id=v.id
+                    LEFT JOIN identity_redirect d ON d.historical_id=v.entity_id
+                    WHERE v.active AND (ir.kind IS NULL OR ir.kind NOT IN ('heading','fragment'))
+                ), matches AS (
+                    SELECT *,row_number() OVER (PARTITION BY entity_id
+                        ORDER BY relevance,authority,added DESC,id) AS preference FROM candidates
+                )
+                SELECT entity_id,name,lang,source_id FROM matches
+                WHERE preference=1 ORDER BY relevance,name COLLATE NOCASE,entity_id LIMIT ? OFFSET ?
+            """,(query,lang,lang,query,lang,lang,name_query,name_query,name_query,limit,offset))]
         return [dict(row) for row in db.execute("""
             WITH candidates AS (
                 SELECT l.entity_id,l.name,l.lang,v.source_id,
@@ -132,6 +165,12 @@ def main(argv=None):
     enrichment.add_argument("--section",choices=("all","external","manuals"),default="all")
     comparison = commands.add_parser("phase-report")
     comparison.add_argument("--baseline",type=Path,default=DATA/"Backups/antes-fase-01b.sqlite")
+    audit = commands.add_parser("identity-report")
+    audit.add_argument("--baseline",type=Path,default=DATA/"Backups/antes-fase-01c1.sqlite")
+    audit.add_argument("--measure-imports",action="store_true")
+    identity = commands.add_parser("identity")
+    identity.add_argument("operation",choices=("preview","apply","revert"))
+    identity.add_argument("--output",type=Path)
     for name in ("backup","restore"):
         commands.add_parser(name).add_argument("file",type=Path)
     find = commands.add_parser("search")
@@ -181,11 +220,29 @@ def main(argv=None):
             prepare(db)
             sources = run(db,args.section)
             mechanics(db)
-            result = {"sources":sources, "validation":validate(db)}
+            result = {"sources":sources, "identity":reconcile(db), "validation":validate(db)}
+    elif cmd=="identity":
+        if args.operation=="preview" and not args.output:
+            parser.error("identity preview requiere --output para guardar las evidencias localmente")
+        with closing(connect(path,readonly=args.operation=="preview")) as db:
+            if args.operation!="preview":
+                prepare(db)
+            result = reconcile(db,args.operation)
+        if args.output:
+            write_json(args.output,result)
+            result.pop("plan",None)
+            result["file"] = str(args.output)
     elif cmd=="phase-report":
         from phase01b import phase_report
         with closing(connect(path,readonly=True)) as db:
             result = phase_report(db,path,args.baseline)
+    elif cmd=="identity-report":
+        from phase01c1 import generate_phase, measure_imports
+        with closing(connect(path,readonly=True)) as db:
+            result = generate_phase(db,path,args.baseline)
+        if args.measure_imports:
+            result["import_comparison"] = measure_imports(path)
+            result["ok"] = result["ok"] and result["import_comparison"]["ok"]
     elif cmd in ("migrate","register"):
         with closing(connect(path)) as db:
             prepare(db)

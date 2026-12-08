@@ -11,7 +11,7 @@ ORIGINALS = DATA / "Fuentes_Externas/Originales"
 NORMALIZED = DATA / "Fuentes_Externas/Normalizadas"
 REPORTS = DATA / "Informes"
 DATABASE = DATA / "Compendio/noctari_compendium.sqlite"
-RELEASE = "0.2.0"
+RELEASE = "0.3.0"
 
 
 def decode(path):
@@ -53,7 +53,7 @@ def connect(path, *, readonly=False):
         db = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
     else:
         path.parent.mkdir(parents=True, exist_ok=True)
-        db = sqlite3.connect(path, timeout=30)
+        db = sqlite3.connect(path.resolve().as_uri(), uri=True, timeout=30)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys=ON")
     return db

@@ -54,3 +54,20 @@ ORDER BY v.source_id;
 ```
 
 El informe legible de la compilación se genera en `Informes/RESULTADOS_LOCALES.md`. El comando `07_Pruebas/run_tests.py` registra los resultados de la suite local para que `report` los incorpore.
+# Reconciliación de identidades 01C.1
+
+La migración 004 añade la capa de consulta reconciliada. Las migraciones anteriores conservan sus huellas. Se puede inspeccionar la previsualización, aplicar la política o retirar su efecto. `import`, `update`, `rebuild` y `enrich` vuelven a evaluar la política con las fuentes presentes.
+
+```powershell
+$python = ".venv/Scripts/python.exe"
+$noctari = "05_Datos/Importadores/noctari.py"
+& $python -X utf8 $noctari migrate
+& $python -X utf8 $noctari identity preview --output 05_Datos/Informes/phase01c1_preview.json
+& $python -X utf8 $noctari identity apply
+& $python -X utf8 $noctari identity-report
+& $python -X utf8 07_Pruebas/run_tests.py
+```
+
+`identity revert` retira la vista reconciliada y deja un registro de la reversión. `identity apply` vuelve a materializar la política vigente sobre los registros originales. Para restaurar el archivo de la fase 01B, ejecuta `noctari.py --db <archivo-nuevo> restore 05_Datos/Backups/antes-fase-01c1.sqlite`; el destino debe ser nuevo. Conserva el informe de previsualización local, pues incluye identificadores y referencias de las fuentes.
+
+La comparación usa la copia previa a 01C.1 de forma predeterminada. Se puede elegir otra con `identity-report --baseline <archivo>`. Añade `--measure-imports` para repetir la compilación comparativa, reimportar 5e Bits y comprobar la equivalencia del catálogo reconstruido. Las [consultas de DBeaver](Validaciones/AUDITORIA_01C1.sql) permiten verificar métricas y decisiones en SQLite.

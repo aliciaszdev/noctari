@@ -1,5 +1,13 @@
 # Historial de cambios
 
+Repositorio oficial [aliciaszdev/noctari](https://github.com/aliciaszdev/noctari).
+
+## 0.3.0 · 2026-12-08 · desarrollo
+
+- Migración 004 para redirecciones de identidades, contextos, clasificación de registros, configuraciones y evidencia de nombres acreditados.
+- Previsualización, aplicación idempotente y reversión de la reconciliación. Búsqueda en español e inglés sobre las identidades resultantes.
+- Inventarios y consultas de solo lectura para auditar el cambio sobre una copia de la fase 01B.
+
 ## 0.2.0 · 2026-12-08 · desarrollo
 
 - Reconciliación por fila de las tres instantáneas externas pendientes. Relaciones y vistas de rasgos por nivel y recursos de criatura.
