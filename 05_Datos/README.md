@@ -14,6 +14,8 @@ Usa los comandos de PowerShell del [README](../README.md) para crear el entorno.
 | `import --dry-run` | Simula con una copia temporal de la base y deja intactos la base y el registro de importación. |
 | `update` | Reaplica el flujo de importación a los originales y extracciones disponibles. |
 | `rebuild` | Compila un SQLite temporal, lo valida y conserva un backup antes de promover la base reconstruida. |
+| `enrich [--section external|manuals|all]` | Añade la ampliación 01B de forma incremental y conserva las versiones iniciales. |
+| `phase-report [--baseline RUTA]` | Compara contra la copia previa y genera los informes de inventario, completitud, traducción y destino de filas. |
 | `validate` y `report` | Ejecutan las comprobaciones y generan recuentos, cobertura, incidencias, historial y resultados de rendimiento. |
 | `search "texto" --lang es --limit 30 --offset 0` | Consulta por palabras en español, inglés o ambos. FTS5 también indexa descripciones disponibles. |
 
@@ -29,7 +31,18 @@ Para registrar un nuevo PDF, usa un ID en `Esquemas/manuals.json` y una fuente d
 
 La restauración exige un destino nuevo. Para activar una copia validada, cierra DBeaver y cualquier conexión de escritura y conserva la anterior antes del cambio. Para actualizar una descarga fija, registra el nuevo commit en el manifiesto y archiva los originales previos en un directorio con versión. Los cambios de contenido en una URL se notifican antes de reemplazar un original.
 
-En DBeaver se puede consultar `current_entity` para nombres preferidos, `entity_version` para los perfiles de cada fuente y `field_evidence` para campos y localizadores. Las relaciones y acciones se consultan por `version_id`. `Esquemas/schema.sql` es un espejo de la migración inicial.
+En DBeaver se puede consultar `current_entity` para nombres preferidos, `entity_version` para los perfiles de cada fuente y `field_evidence` para campos y localizadores. Las relaciones y acciones se consultan por `version_id`. `Esquemas/schema.sql` reúne las migraciones 001–003.
+
+`enrich` usa la extracción base y un nuevo recorrido de los PDF en el equipo. `update` y `rebuild` reproducen ambas etapas. Para repetir solo 01B sobre la base actual, ejecuta:
+
+```powershell
+& $python -X utf8 $noctari enrich
+& $python -X utf8 07_Pruebas/run_tests.py
+& $python -X utf8 $noctari report
+& $python -X utf8 $noctari phase-report
+```
+
+Consulta `source_review` para el destino de cada fila externa y `manual_inventory` para las correspondencias con el índice. `open5e_feature_levels` y `open5e_creature_resources` proyectan componentes asociados a sus entidades. `issue_resolution` guarda la referencia que permitió cerrar cada aviso determinista.
 
 ```sql
 SELECT e.name_es, e.name_en, v.source_id, s.level, s.range_text, v.page_printed

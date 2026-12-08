@@ -1,6 +1,6 @@
 # Noctari
 
-Compendio local y bilingüe para dirigir partidas con D&D quinta edición de 2014. La versión de desarrollo del compendio es **0.1.0**.
+Compendio local y bilingüe para dirigir partidas con D&D quinta edición de 2014. La versión de desarrollo del compendio es **0.2.0**, correspondiente a la ampliación 01B.
 
 La base se abre en DBeaver como SQLite en `05_Datos/Compendio/noctari_compendium.sqlite`. Las fichas conservan versiones, idioma, procedencia y estado de revisión. La aplicación futura podrá seleccionar fuentes por campaña.
 
@@ -25,6 +25,7 @@ La adquisición requiere red. Con los originales en el almacén, la extracción,
 
 - [Operaciones de datos](05_Datos/README.md)
 - [Arquitectura](01_Documentacion/Arquitectura/COMPENDIUM.md)
-- [Informe de resultados](01_Documentacion/Auditorias/FASE_01_RESULTADOS.md)
+- [Ampliación 01B](01_Documentacion/Auditorias/FASE_01B_AMPLIACION.md)
+- [Resultados de 0.1.0](01_Documentacion/Auditorias/FASE_01_RESULTADOS.md)
 - [Estado y reanudación](01_Documentacion/ESTADO.md)
 - [Atribuciones y licencias](09_Licencias/ATRIBUCIONES.md)

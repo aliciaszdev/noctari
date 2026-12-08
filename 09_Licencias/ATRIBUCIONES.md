@@ -22,6 +22,7 @@ Noctari añade identificadores, proyecciones, relaciones, referencias bilingües
 | Sage Advice y erratas | Referencias oficiales para consulta personal. Se guardan PDF y localizadores en el almacén local. [Sage Advice Compendium 2014](https://www.dndbeyond.com/sources/dnd/sac/sage-advice-compendium) |
 | Manuales comerciales | Los PDF facilitados, la evidencia y los perfiles derivados quedan en el equipo. Sus ediciones y atribuciones se registran por archivo. |
 | Foundry VTT | MIT para el software y licencias por familia de contenido y recursos. Se usa como referencia técnica. [Licencias de Foundry](https://github.com/foundryvtt/dnd5e#licenses) |
+| 5thSRD Markdown | Capítulos seleccionados del SRD 5.1 bajo CC BY 4.0 en la revisión fijada. [Licencia](https://5thsrd.org/license/) · [Ficheros de origen](https://github.com/vitusventure/5thSRD/tree/e1a79135cef95245102aeaef9ee910ea4ad1207f) |
 | 5etools y Nivel20 | Referencias de organización y cobertura. Los derechos de cada fuente y del material se deben comprobar antes de cualquier nuevo uso. [5etools 2014](https://2014.5e.tools/) · [Aviso legal de Nivel20](https://nivel20.com/legal) |
 
 El acceso a la base y sus copias es local. Antes de distribuir una compilación, comprueba los avisos y condiciones por conjunto, en especial la OGL de los derivados comunitarios. Los archivos procedentes de ediciones comerciales quedan excluidos del repositorio por `.gitignore`.

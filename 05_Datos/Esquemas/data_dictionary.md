@@ -16,5 +16,10 @@
 | `issue` | Pistas de revisión y problemas detectados por fuente y localizador. |
 | `mechanic`, `mechanic_case`, `mechanic_trigger` | Bloque reutilizable, ejemplo declarativo y entradas para el despacho de eventos. |
 | `migration` | Migraciones instaladas y SHA-256 de su SQL. |
+| `source_review` | Archivo, identificador original, modelo, destino, hash, criterio y vínculo opcional por fila revisada. |
+| `manual_inventory` | Título esperado del índice, localizador de origen y posibles entidades extraídas. |
+| `issue_resolution` | Evidencia verificable de cierre de una incidencia de ingestión. |
+| `open5e_feature_levels` | Rasgos con requisitos, clase o subclase, nivel y valores de progresión. |
+| `open5e_creature_resources` | Usos, coste legendario y parámetros de recarga presentes en los componentes de criatura. |
 
 El esquema previsto para la base mutable está en `campaign.sql`. Sus plantillas de Homebrew, perfiles alternativos e instancias de actor son independientes de las importaciones del catálogo.

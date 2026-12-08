@@ -21,7 +21,12 @@ erDiagram
     ENTITY_VERSION ||--o{ ACTION : contiene
     SOURCE ||--o| DOCUMENT : entrega
     DOCUMENT ||--o{ DOCUMENT_PAGE : contiene
+    DOCUMENT ||--o{ MANUAL_INVENTORY : inventaria
     SOURCE ||--o{ ISSUE : registra
+    SOURCE ||--o{ SOURCE_REVIEW : reconcilia
+    ENTITY o|--o{ SOURCE_REVIEW : recibe
+    ISSUE ||--o| ISSUE_RESOLUTION : resuelve
+    SOURCE_REVIEW ||--o{ ISSUE_RESOLUTION : respalda
     ENTITY o|--o{ MECHANIC_CASE : ejemplifica
     MECHANIC_CASE ||--o{ MECHANIC_TRIGGER : activa
 ```
