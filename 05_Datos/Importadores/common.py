@@ -63,14 +63,15 @@ def migrate(db):
     db.execute("CREATE TABLE IF NOT EXISTS migration(version INTEGER PRIMARY KEY, sha256 TEXT NOT NULL) STRICT")
     for path in sorted((DATA / "Migraciones").glob("[0-9]*.sql")):
         version = int(path.name.split("_", 1)[0])
-        checksum = sha(path)
+        sql = path.read_text(encoding="utf-8")
+        checksum = hashlib.sha256(sql.encode("utf-8")).hexdigest()
         previous = db.execute("SELECT sha256 FROM migration WHERE version=?", (version,)).fetchone()
         if previous:
             if previous[0] != checksum:
                 raise ValueError(f"Migración aplicada modificada: {path.name}")
             continue
         try:
-            db.executescript("BEGIN IMMEDIATE;\n" + path.read_text(encoding="utf-8"))
+            db.executescript("BEGIN IMMEDIATE;\n" + sql)
             db.execute("INSERT INTO migration VALUES(?,?)", (version, checksum))
             db.commit()
         except BaseException:
