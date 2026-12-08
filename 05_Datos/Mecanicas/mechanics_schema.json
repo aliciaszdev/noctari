@@ -1,0 +1,3490 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://noctari.local/schemas/mechanics-0.1.0.json",
+  "type": "object",
+  "properties": {
+    "version": {
+      "const": "0.1.0"
+    },
+    "ruleset": {
+      "const": "2014"
+    },
+    "cases": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/case"
+      }
+    }
+  },
+  "required": [
+    "version",
+    "ruleset",
+    "cases"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "formula": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "const": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "const"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "variable": {
+              "enum": [
+                "slot_level",
+                "character_level",
+                "spellcasting_modifier",
+                "proficiency_bonus",
+                "constitution_modifier",
+                "damage_received",
+                "save_dc",
+                "rage_uses_max",
+                "bardic_inspiration_die"
+              ]
+            }
+          },
+          "required": [
+            "variable"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "dice": {
+              "type": "object",
+              "properties": {
+                "count": {
+                  "oneOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 100
+                    },
+                    {
+                      "$ref": "#/$defs/formula"
+                    }
+                  ]
+                },
+                "sides": {
+                  "type": "integer",
+                  "enum": [
+                    4,
+                    6,
+                    8,
+                    10,
+                    12,
+                    20,
+                    100
+                  ]
+                }
+              },
+              "required": [
+                "count",
+                "sides"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "dice"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "enum": [
+                "add",
+                "sub",
+                "mul",
+                "floor_div",
+                "max",
+                "min"
+              ]
+            },
+            "args": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/formula"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            }
+          },
+          "required": [
+            "op",
+            "args"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "condition": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "fact": {
+              "type": "string",
+              "minLength": 1
+            },
+            "operator": {
+              "enum": [
+                "eq",
+                "ne",
+                "in",
+                "gte",
+                "lte",
+                "exists"
+              ]
+            },
+            "value": {}
+          },
+          "required": [
+            "fact",
+            "operator"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "all": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/condition"
+              },
+              "minItems": 1
+            }
+          },
+          "required": [
+            "all"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "any": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/condition"
+              },
+              "minItems": 1
+            }
+          },
+          "required": [
+            "any"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "not": {
+              "$ref": "#/$defs/condition"
+            }
+          },
+          "required": [
+            "not"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "step": {
+      "oneOf": [
+        {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "DAMAGE"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "amount": {
+                      "$ref": "#/$defs/formula"
+                    },
+                    "damage_type": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "amount",
+                    "damage_type"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "HEAL"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "amount": {
+                      "$ref": "#/$defs/formula"
+                    }
+                  },
+                  "required": [
+                    "amount"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "TEMPORARY_HP"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "amount": {
+                      "$ref": "#/$defs/formula"
+                    }
+                  },
+                  "required": [
+                    "amount"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "ATTACK_ROLL"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "attack_type": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "attack_type"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "SAVING_THROW"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "ability": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "dc": {
+                      "$ref": "#/$defs/formula"
+                    }
+                  },
+                  "required": [
+                    "ability",
+                    "dc"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "ABILITY_CHECK"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "ability": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "ability"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "APPLY_CONDITION"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "condition": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "condition"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "REMOVE_CONDITION"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "condition": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "condition"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "MODIFY_STAT"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "stat": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "amount": {
+                      "$ref": "#/$defs/formula"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "amount"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "REPLACE_STAT"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "stat": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "amount": {
+                      "$ref": "#/$defs/formula"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "amount"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "ADVANTAGE"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "roll_type": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "roll_type"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "DISADVANTAGE"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "roll_type": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "roll_type"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "FORCED_MOVEMENT"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "distance_ft": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "direction": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "distance_ft",
+                    "direction"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "TELEPORT"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "distance_ft": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "destination": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "distance_ft",
+                    "destination"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "SUMMON"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "options": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "count": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "max_cr": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "count",
+                          "max_cr"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "controller": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "initiative": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "side": {
+                      "enum": [
+                        "friendly",
+                        "neutral",
+                        "hostile"
+                      ]
+                    },
+                    "slot_quantity_multiplier": {
+                      "type": "object",
+                      "patternProperties": {
+                        "^[1-9]$": {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "appearance": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "options",
+                    "controller",
+                    "initiative"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "DISMISS_SUMMON"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "subject": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "subject"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "TRANSFORM"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "profile": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "preserve": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "replace": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "restore": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  },
+                  "required": [
+                    "profile",
+                    "preserve",
+                    "replace",
+                    "restore"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "RESTORE_FORM"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "profile": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "restore": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  },
+                  "required": [
+                    "profile",
+                    "restore"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "CHANGE_APPEARANCE"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "preserve": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  },
+                  "required": [
+                    "preserve"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "CHANGE_PROFILE"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "profile": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "preserve": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "replace": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "restore": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  },
+                  "required": [
+                    "profile",
+                    "preserve",
+                    "replace",
+                    "restore"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "CREATE_AREA"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "shape": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "origin": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "size_ft": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "placement_range_ft": {
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "shape",
+                    "origin",
+                    "size_ft"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "MOVE_AREA"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "destination": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "destination"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "REMOVE_AREA"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "subject": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "subject"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "CONCENTRATION"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "owner": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "owner"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "RESOURCE_CONSUMPTION"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "resource": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "amount": {
+                      "$ref": "#/$defs/formula"
+                    }
+                  },
+                  "required": [
+                    "resource",
+                    "amount"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "RESOURCE_RECOVERY"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "resource": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "amount": {
+                      "$ref": "#/$defs/formula"
+                    }
+                  },
+                  "required": [
+                    "resource",
+                    "amount"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "RECHARGE"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "resource": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "roll": {
+                      "$ref": "#/$defs/formula"
+                    }
+                  },
+                  "required": [
+                    "resource",
+                    "roll"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "RESISTANCE"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "damage_type": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "damage_type"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "IMMUNITY"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "damage_type": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "damage_type"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "VULNERABILITY"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "damage_type": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "damage_type"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "GRANT_ACTION"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "action": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "action"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "MODIFY_MOVEMENT"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "mode": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "amount": {
+                      "$ref": "#/$defs/formula"
+                    }
+                  },
+                  "required": [
+                    "mode",
+                    "amount"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "MODIFY_VISION"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "mode": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "distance_ft": {
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "mode",
+                    "distance_ft"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "LIGHT_SOURCE"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "bright_ft": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "dim_additional_ft": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "anchor": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "bright_ft",
+                    "dim_additional_ft",
+                    "anchor"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "COVER"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "degree": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "degree"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "DISPEL"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "subject": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "subject"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "COUNTERSPELL"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "subject": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "subject"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "EXTRA_ATTACK"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "amount": {
+                      "$ref": "#/$defs/formula"
+                    }
+                  },
+                  "required": [
+                    "amount"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "REACTION"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "action": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "action"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "DAMAGE_REDIRECTION"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "subject": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "subject"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "GRANT_PROFICIENCY"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "proficiency": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "proficiency"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "GRANT_SPELL"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "spell": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "spell"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "MODIFY_ROLL"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "roll_type": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "amount": {
+                      "$ref": "#/$defs/formula"
+                    }
+                  },
+                  "required": [
+                    "roll_type",
+                    "amount"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "MODIFY_CRITICAL_RANGE"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "minimum": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "minimum"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "CREATE_OBJECT"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "object": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "object"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "DESTROY_OBJECT"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "subject": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "subject"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "APPLY_AURA"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "radius_ft": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "anchor": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "radius_ft",
+                    "anchor"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "RESTRICT_ACTION"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "rule": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "rule"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "MODIFY_TARGETING"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "restriction": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "restriction"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "AUDIBLE_EVENT"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "distance_ft": {
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "distance_ft"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "group": {
+              "enum": [
+                "sequence",
+                "parallel",
+                "alternative"
+              ]
+            },
+            "steps": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/step"
+              },
+              "minItems": 1
+            },
+            "when": {
+              "$ref": "#/$defs/condition"
+            }
+          },
+          "required": [
+            "group",
+            "steps"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "case": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "entity": {
+          "type": "string",
+          "pattern": "^[a-z_]+:[a-z0-9-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidence": {
+          "type": "string",
+          "minLength": 1
+        },
+        "implementation": {
+          "const": "pending"
+        },
+        "review": {
+          "enum": [
+            "contrasted",
+            "pending"
+          ]
+        },
+        "activation": {
+          "enum": [
+            "action",
+            "bonus_action",
+            "reaction",
+            "passive",
+            "event"
+          ]
+        },
+        "triggers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "event": {
+                "enum": [
+                  "turn_start",
+                  "turn_end",
+                  "round_start",
+                  "round_end",
+                  "combat_start",
+                  "combat_end",
+                  "movement_start",
+                  "movement_end",
+                  "area_enter",
+                  "area_exit",
+                  "area_move",
+                  "reach_exit",
+                  "damage_received",
+                  "attack_hit",
+                  "attack_miss",
+                  "critical_hit",
+                  "attack",
+                  "saving_throw",
+                  "spell_cast",
+                  "concentration_lost",
+                  "zero_hp",
+                  "death",
+                  "healed",
+                  "short_rest",
+                  "long_rest",
+                  "resource_spent",
+                  "resource_recovered",
+                  "item_interaction",
+                  "equipment_change",
+                  "form_change",
+                  "identity_change",
+                  "summon_created",
+                  "summon_ended",
+                  "effect_expiration",
+                  "ability_check"
+                ]
+              },
+              "timing": {
+                "enum": [
+                  "before",
+                  "on",
+                  "after"
+                ]
+              },
+              "actor": {
+                "type": "string",
+                "minLength": 1
+              },
+              "subject": {
+                "type": "string",
+                "minLength": 1
+              },
+              "priority": {
+                "type": "integer"
+              },
+              "frequency": {
+                "type": "string",
+                "minLength": 1
+              },
+              "when": {
+                "$ref": "#/$defs/condition"
+              },
+              "dm_confirmation": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "event",
+              "timing",
+              "actor",
+              "subject",
+              "priority",
+              "dm_confirmation"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/step"
+          },
+          "minItems": 1
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "source",
+        "evidence",
+        "implementation",
+        "review",
+        "activation",
+        "triggers",
+        "steps",
+        "notes"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

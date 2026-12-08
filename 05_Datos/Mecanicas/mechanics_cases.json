@@ -1,0 +1,1202 @@
+{
+  "version": "0.1.0",
+  "ruleset": "2014",
+  "cases": [
+    {
+      "id": "thunderwave",
+      "entity": "spell:thunderwave",
+      "title": "Ola atronadora",
+      "source": "srd-en",
+      "evidence": "SRD 5.1 EN p. 187; SRD 5.1 ES p. 181",
+      "implementation": "pending",
+      "review": "contrasted",
+      "activation": "action",
+      "triggers": [
+        {
+          "event": "spell_cast",
+          "timing": "on",
+          "actor": "source",
+          "subject": "affected",
+          "priority": 0,
+          "dm_confirmation": true
+        }
+      ],
+      "steps": [
+        {
+          "mechanic": "CREATE_AREA",
+          "parameters": {
+            "shape": "cube",
+            "origin": "caster_edge",
+            "size_ft": 15
+          }
+        },
+        {
+          "mechanic": "SAVING_THROW",
+          "parameters": {
+            "ability": "constitution",
+            "dc": {
+              "variable": "save_dc"
+            }
+          },
+          "subject": "creatures_in_cube"
+        },
+        {
+          "group": "alternative",
+          "steps": [
+            {
+              "group": "sequence",
+              "steps": [
+                {
+                  "mechanic": "DAMAGE",
+                  "parameters": {
+                    "amount": {
+                      "dice": {
+                        "count": {
+                          "op": "add",
+                          "args": [
+                            {
+                              "const": 1
+                            },
+                            {
+                              "variable": "slot_level"
+                            }
+                          ]
+                        },
+                        "sides": 8
+                      }
+                    },
+                    "damage_type": "thunder"
+                  }
+                },
+                {
+                  "mechanic": "FORCED_MOVEMENT",
+                  "parameters": {
+                    "distance_ft": 10,
+                    "direction": "away_from_caster"
+                  }
+                }
+              ],
+              "when": {
+                "fact": "save",
+                "operator": "eq",
+                "value": "failed"
+              }
+            },
+            {
+              "mechanic": "DAMAGE",
+              "parameters": {
+                "amount": {
+                  "op": "floor_div",
+                  "args": [
+                    {
+                      "dice": {
+                        "count": {
+                          "op": "add",
+                          "args": [
+                            {
+                              "const": 1
+                            },
+                            {
+                              "variable": "slot_level"
+                            }
+                          ]
+                        },
+                        "sides": 8
+                      }
+                    },
+                    {
+                      "const": 2
+                    }
+                  ]
+                },
+                "damage_type": "thunder"
+              },
+              "when": {
+                "fact": "save",
+                "operator": "eq",
+                "value": "passed"
+              }
+            }
+          ]
+        },
+        {
+          "mechanic": "FORCED_MOVEMENT",
+          "parameters": {
+            "distance_ft": 10,
+            "direction": "away_from_caster"
+          },
+          "subject": "unsecured_objects_entirely_in_cube"
+        },
+        {
+          "mechanic": "AUDIBLE_EVENT",
+          "parameters": {
+            "distance_ft": 300
+          }
+        }
+      ],
+      "notes": [
+        "Resuelve una sola rama por objetivo seg?n su salvaci?n. Aplica la regla habitual de redondeo hacia abajo."
+      ]
+    },
+    {
+      "id": "misty-step",
+      "entity": "spell:misty-step",
+      "title": "Paso brumoso",
+      "source": "srd-en",
+      "evidence": "SRD 5.1 EN p. 165; SRD 5.1 ES p. 183",
+      "implementation": "pending",
+      "review": "contrasted",
+      "activation": "bonus_action",
+      "triggers": [
+        {
+          "event": "spell_cast",
+          "timing": "on",
+          "actor": "source",
+          "subject": "affected",
+          "priority": 0,
+          "dm_confirmation": true
+        }
+      ],
+      "steps": [
+        {
+          "mechanic": "MODIFY_TARGETING",
+          "parameters": {
+            "restriction": "visible_unoccupied_destination"
+          }
+        },
+        {
+          "mechanic": "TELEPORT",
+          "parameters": {
+            "distance_ft": 30,
+            "destination": "visible_unoccupied_space"
+          },
+          "subject": "caster"
+        }
+      ],
+      "notes": [
+        "El alcance del conjuro es personal. Los 30 pies limitan la selección de destino."
+      ]
+    },
+    {
+      "id": "cure-wounds",
+      "entity": "spell:cure-wounds",
+      "title": "Curar heridas",
+      "source": "srd-en",
+      "evidence": "SRD 5.1 EN p. 132; SRD 5.1 ES p. 145",
+      "implementation": "pending",
+      "review": "contrasted",
+      "activation": "action",
+      "triggers": [
+        {
+          "event": "spell_cast",
+          "timing": "on",
+          "actor": "source",
+          "subject": "affected",
+          "priority": 0,
+          "dm_confirmation": true
+        }
+      ],
+      "steps": [
+        {
+          "mechanic": "MODIFY_TARGETING",
+          "parameters": {
+            "restriction": "one_touched_creature"
+          }
+        },
+        {
+          "mechanic": "HEAL",
+          "parameters": {
+            "amount": {
+              "op": "add",
+              "args": [
+                {
+                  "dice": {
+                    "count": {
+                      "variable": "slot_level"
+                    },
+                    "sides": 8
+                  }
+                },
+                {
+                  "variable": "spellcasting_modifier"
+                }
+              ]
+            }
+          },
+          "subject": "target",
+          "when": {
+            "not": {
+              "fact": "target_type",
+              "operator": "in",
+              "value": [
+                "undead",
+                "construct"
+              ]
+            }
+          }
+        }
+      ],
+      "notes": [
+        "El n?mero de d8 es igual al nivel del espacio empleado."
+      ]
+    },
+    {
+      "id": "silence",
+      "entity": "spell:silence",
+      "title": "Silencio",
+      "source": "srd-en",
+      "evidence": "SRD 5.1 EN p. 179; SRD 5.1 ES p. 198",
+      "implementation": "pending",
+      "review": "contrasted",
+      "activation": "action",
+      "triggers": [
+        {
+          "event": "spell_cast",
+          "timing": "on",
+          "actor": "source",
+          "subject": "affected",
+          "priority": 0,
+          "dm_confirmation": true
+        }
+      ],
+      "steps": [
+        {
+          "mechanic": "CREATE_AREA",
+          "parameters": {
+            "shape": "sphere",
+            "origin": "selected_fixed_point",
+            "size_ft": 20,
+            "placement_range_ft": 120
+          },
+          "duration": 600
+        },
+        {
+          "mechanic": "CONCENTRATION",
+          "parameters": {
+            "owner": "caster"
+          },
+          "duration": 600
+        },
+        {
+          "mechanic": "RESTRICT_ACTION",
+          "parameters": {
+            "rule": "sound_cannot_be_created_within_or_pass_through"
+          }
+        },
+        {
+          "mechanic": "RESTRICT_ACTION",
+          "parameters": {
+            "rule": "verbal_spell_components_impossible_in_area"
+          }
+        },
+        {
+          "mechanic": "IMMUNITY",
+          "parameters": {
+            "damage_type": "thunder"
+          },
+          "subject": "creatures_or_objects_entirely_in_area"
+        },
+        {
+          "mechanic": "APPLY_CONDITION",
+          "parameters": {
+            "condition": "deafened"
+          },
+          "subject": "creatures_entirely_in_area"
+        }
+      ],
+      "notes": [
+        "El tamaño representa el radio de 20 pies. Termina al perder concentración o al expirar. Admite ritual."
+      ]
+    },
+    {
+      "id": "conjure-animals",
+      "entity": "spell:conjure-animals",
+      "title": "Conjurar animales",
+      "source": "srd-en",
+      "evidence": "SRD 5.1 EN p. 127; SRD 5.1 ES p. 136",
+      "implementation": "pending",
+      "review": "contrasted",
+      "activation": "action",
+      "triggers": [
+        {
+          "event": "spell_cast",
+          "timing": "on",
+          "actor": "source",
+          "subject": "affected",
+          "priority": 0,
+          "dm_confirmation": true
+        }
+      ],
+      "steps": [
+        {
+          "mechanic": "MODIFY_TARGETING",
+          "parameters": {
+            "restriction": "visible_unoccupied_spaces_within_60_ft"
+          }
+        },
+        {
+          "mechanic": "SUMMON",
+          "parameters": {
+            "options": [
+              {
+                "count": 1,
+                "max_cr": 2
+              },
+              {
+                "count": 2,
+                "max_cr": 1
+              },
+              {
+                "count": 4,
+                "max_cr": 0.5
+              },
+              {
+                "count": 8,
+                "max_cr": 0.25
+              }
+            ],
+            "controller": "caster_issues_verbal_orders_dm_selects_profiles_and_has_statistics",
+            "initiative": "one_roll_for_group",
+            "side": "friendly",
+            "slot_quantity_multiplier": {
+              "3": 1,
+              "5": 2,
+              "7": 3,
+              "9": 4
+            },
+            "appearance": "fey_spirit_with_beast_profile"
+          },
+          "duration": 3600
+        },
+        {
+          "mechanic": "CONCENTRATION",
+          "parameters": {
+            "owner": "caster"
+          },
+          "duration": 3600
+        },
+        {
+          "mechanic": "DISMISS_SUMMON",
+          "parameters": {
+            "subject": "summons_at_zero_hp_or_spell_end"
+          }
+        }
+      ],
+      "notes": [
+        "Los espíritus adoptan perfiles de bestia y cuentan también como feéricos. Son amistosos con el lanzador y sus compañeros. Sin órdenes se defienden. La cantidad se duplica con espacio de nivel 5, se triplica con 7 y se cuadruplica con 9. Sage Advice 2.7 aclara que el lanzador elige la opción y el DM las criaturas."
+      ]
+    },
+    {
+      "id": "wild-shape",
+      "title": "Forma salvaje",
+      "source": "srd-en",
+      "evidence": "SRD 5.1 EN pp. 20–21",
+      "implementation": "pending",
+      "review": "contrasted",
+      "activation": "action",
+      "triggers": [
+        {
+          "event": "form_change",
+          "timing": "on",
+          "actor": "source",
+          "subject": "affected",
+          "priority": 0,
+          "dm_confirmation": true
+        },
+        {
+          "event": "zero_hp",
+          "timing": "after",
+          "actor": "source",
+          "subject": "affected",
+          "priority": 0,
+          "dm_confirmation": true
+        },
+        {
+          "event": "death",
+          "timing": "after",
+          "actor": "source",
+          "subject": "affected",
+          "priority": 0,
+          "dm_confirmation": true
+        },
+        {
+          "event": "effect_expiration",
+          "timing": "on",
+          "actor": "source",
+          "subject": "affected",
+          "priority": 0,
+          "dm_confirmation": true
+        }
+      ],
+      "steps": [
+        {
+          "mechanic": "RESOURCE_CONSUMPTION",
+          "parameters": {
+            "resource": "wild_shape",
+            "amount": {
+              "const": 1
+            }
+          }
+        },
+        {
+          "mechanic": "TRANSFORM",
+          "parameters": {
+            "profile": "seen_beast_with_level_cr_and_movement_limits",
+            "preserve": [
+              "alignment",
+              "personality",
+              "intelligence",
+              "wisdom",
+              "charisma",
+              "eligible_proficiencies",
+              "existing_concentration"
+            ],
+            "replace": [
+              "physical_stats",
+              "armor_class",
+              "hit_points",
+              "hit_dice",
+              "movement"
+            ],
+            "restore": [
+              "pre_transform_hit_points",
+              "previous_profile",
+              "carry_excess_damage"
+            ]
+          }
+        },
+        {
+          "mechanic": "RESTORE_FORM",
+          "parameters": {
+            "profile": "prior_form",
+            "restore": [
+              "previous_profile",
+              "previous_hp",
+              "excess_damage_if_zero_hp"
+            ]
+          }
+        }
+      ],
+      "notes": [
+        "Desde nivel 2. Dos usos por descanso corto o largo. Dura la mitad del nivel de druida redondeada hacia abajo en horas. El equipo puede caer, fundirse con la forma o seguir puesto si resulta práctico. Las limitaciones por nivel son VD 1/4 sin nadar ni volar, VD 1/2 sin volar desde nivel 4 y VD 1 desde nivel 8."
+      ]
+    },
+    {
+      "id": "shifter",
+      "title": "Cambiante · Cambio",
+      "source": "mpmm",
+      "evidence": "PDF p. 9, página impresa 8",
+      "implementation": "pending",
+      "review": "contrasted",
+      "activation": "bonus_action",
+      "triggers": [
+        {
+          "event": "form_change",
+          "timing": "on",
+          "actor": "source",
+          "subject": "affected",
+          "priority": 0,
+          "dm_confirmation": true
+        },
+        {
+          "event": "death",
+          "timing": "after",
+          "actor": "source",
+          "subject": "affected",
+          "priority": 0,
+          "dm_confirmation": true
+        },
+        {
+          "event": "long_rest",
+          "timing": "after",
+          "actor": "source",
+          "subject": "affected",
+          "priority": 0,
+          "dm_confirmation": true
+        },
+        {
+          "event": "effect_expiration",
+          "timing": "on",
+          "actor": "source",
+          "subject": "affected",
+          "priority": 0,
+          "dm_confirmation": true
+        }
+      ],
+      "steps": [
+        {
+          "mechanic": "RESOURCE_CONSUMPTION",
+          "parameters": {
+            "resource": "shifting",
+            "amount": {
+              "const": 1
+            }
+          }
+        },
+        {
+          "mechanic": "CHANGE_APPEARANCE",
+          "parameters": {
+            "preserve": [
+              "identity",
+              "base_profile",
+              "initiative",
+              "current_hp"
+            ]
+          },
+          "duration": 60
+        },
+        {
+          "mechanic": "TEMPORARY_HP",
+          "parameters": {
+            "amount": {
+              "op": "mul",
+              "args": [
+                {
+                  "const": 2
+                },
+                {
+                  "variable": "proficiency_bonus"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "mechanic": "MODIFY_STAT",
+          "parameters": {
+            "stat": "armor_class",
+            "amount": {
+              "const": 1
+            }
+          },
+          "when": {
+            "fact": "shifting_option",
+            "operator": "eq",
+            "value": "beasthide"
+          },
+          "duration": 60
+        }
+      ],
+      "notes": [
+        "Cambio dura hasta un minuto, muerte o reversión con acción adicional. Usos iguales a competencia y se recuperan con descanso largo. El piloto codifica Piel de bestia para la CA. Falta estructurar el d6 adicional y las otras tres opciones."
+      ],
+      "entity": "race:mpmm-cambiante"
+    },
+    {
+      "id": "changeling",
+      "title": "Replicante · Cambio de forma",
+      "source": "mpmm",
+      "evidence": "PDF p. 31, página impresa 30",
+      "implementation": "pending",
+      "review": "contrasted",
+      "activation": "action",
+      "triggers": [
+        {
+          "event": "form_change",
+          "timing": "on",
+          "actor": "source",
+          "subject": "affected",
+          "priority": 0,
+          "dm_confirmation": true
+        },
+        {
+          "event": "death",
+          "timing": "after",
+          "actor": "source",
+          "subject": "affected",
+          "priority": 0,
+          "dm_confirmation": true
+        }
+      ],
+      "steps": [
+        {
+          "mechanic": "CHANGE_APPEARANCE",
+          "parameters": {
+            "preserve": [
+              "game_statistics_except_allowed_size",
+              "equipment",
+              "identity",
+              "initiative",
+              "current_hp"
+            ]
+          }
+        }
+      ],
+      "notes": [
+        "Permite cambiar voz y apariencia y alternar tamaño Pequeño o Mediano dentro de los límites del rasgo. La identidad narrativa se puede seleccionar sin reiniciar recursos."
+      ],
+      "entity": "race:mpmm-replicante"
+    },
+    {
+      "id": "opportunity-attack",
+      "title": "Ataque de oportunidad",
+      "source": "srd-en",
+      "evidence": "SRD 5.1 EN p. 95",
+      "implementation": "pending",
+      "review": "contrasted",
+      "activation": "reaction",
+      "triggers": [
+        {
+          "event": "reach_exit",
+          "timing": "before",
+          "actor": "source",
+          "subject": "affected",
+          "priority": 0,
+          "dm_confirmation": true,
+          "frequency": "available_reaction",
+          "when": {
+            "all": [
+              {
+                "fact": "target_seen",
+                "operator": "eq",
+                "value": true
+              },
+              {
+                "fact": "target_hostile",
+                "operator": "eq",
+                "value": true
+              },
+              {
+                "fact": "disengaging",
+                "operator": "eq",
+                "value": false
+              },
+              {
+                "fact": "uses_own_movement_action_or_reaction",
+                "operator": "eq",
+                "value": true
+              },
+              {
+                "fact": "teleport",
+                "operator": "eq",
+                "value": false
+              }
+            ]
+          }
+        }
+      ],
+      "steps": [
+        {
+          "mechanic": "REACTION",
+          "parameters": {
+            "action": "one_melee_attack"
+          }
+        },
+        {
+          "mechanic": "ATTACK_ROLL",
+          "parameters": {
+            "attack_type": "melee"
+          }
+        }
+      ],
+      "notes": [
+        "Se resuelve inmediatamente antes de que el objetivo abandone el alcance."
+      ]
+    },
+    {
+      "id": "magic-weapon-1",
+      "title": "Arma mágica +1",
+      "source": "srd-en",
+      "evidence": "SRD 5.1 EN p. 250",
+      "implementation": "pending",
+      "review": "contrasted",
+      "activation": "passive",
+      "triggers": [
+        {
+          "event": "attack",
+          "timing": "before",
+          "actor": "source",
+          "subject": "affected",
+          "priority": 0,
+          "dm_confirmation": true
+        },
+        {
+          "event": "attack_hit",
+          "timing": "on",
+          "actor": "source",
+          "subject": "affected",
+          "priority": 0,
+          "dm_confirmation": true
+        }
+      ],
+      "steps": [
+        {
+          "mechanic": "MODIFY_ROLL",
+          "parameters": {
+            "roll_type": "weapon_attack",
+            "amount": {
+              "const": 1
+            }
+          }
+        },
+        {
+          "mechanic": "MODIFY_ROLL",
+          "parameters": {
+            "roll_type": "weapon_damage",
+            "amount": {
+              "const": 1
+            }
+          }
+        }
+      ],
+      "notes": [
+        "Los modificadores pertenecen a los ataques que usan el arma."
+      ],
+      "entity": "magic_item:weapon-1"
+    },
+    {
+      "id": "magic-weapon-2",
+      "title": "Arma mágica +2",
+      "source": "srd-en",
+      "evidence": "SRD 5.1 EN p. 250",
+      "implementation": "pending",
+      "review": "contrasted",
+      "activation": "passive",
+      "triggers": [
+        {
+          "event": "attack",
+          "timing": "before",
+          "actor": "source",
+          "subject": "affected",
+          "priority": 0,
+          "dm_confirmation": true
+        },
+        {
+          "event": "attack_hit",
+          "timing": "on",
+          "actor": "source",
+          "subject": "affected",
+          "priority": 0,
+          "dm_confirmation": true
+        }
+      ],
+      "steps": [
+        {
+          "mechanic": "MODIFY_ROLL",
+          "parameters": {
+            "roll_type": "weapon_attack",
+            "amount": {
+              "const": 2
+            }
+          }
+        },
+        {
+          "mechanic": "MODIFY_ROLL",
+          "parameters": {
+            "roll_type": "weapon_damage",
+            "amount": {
+              "const": 2
+            }
+          }
+        }
+      ],
+      "notes": [
+        "Los modificadores pertenecen a los ataques que usan el arma."
+      ],
+      "entity": "magic_item:weapon-2"
+    },
+    {
+      "id": "magic-weapon-3",
+      "title": "Arma mágica +3",
+      "source": "srd-en",
+      "evidence": "SRD 5.1 EN p. 250",
+      "implementation": "pending",
+      "review": "contrasted",
+      "activation": "passive",
+      "triggers": [
+        {
+          "event": "attack",
+          "timing": "before",
+          "actor": "source",
+          "subject": "affected",
+          "priority": 0,
+          "dm_confirmation": true
+        },
+        {
+          "event": "attack_hit",
+          "timing": "on",
+          "actor": "source",
+          "subject": "affected",
+          "priority": 0,
+          "dm_confirmation": true
+        }
+      ],
+      "steps": [
+        {
+          "mechanic": "MODIFY_ROLL",
+          "parameters": {
+            "roll_type": "weapon_attack",
+            "amount": {
+              "const": 3
+            }
+          }
+        },
+        {
+          "mechanic": "MODIFY_ROLL",
+          "parameters": {
+            "roll_type": "weapon_damage",
+            "amount": {
+              "const": 3
+            }
+          }
+        }
+      ],
+      "notes": [
+        "Los modificadores pertenecen a los ataques que usan el arma."
+      ],
+      "entity": "magic_item:weapon-3"
+    },
+    {
+      "id": "torch",
+      "title": "Antorcha vinculada al portador",
+      "source": "srd-en",
+      "evidence": "SRD 5.1 EN p. 68",
+      "implementation": "pending",
+      "review": "contrasted",
+      "activation": "action",
+      "triggers": [
+        {
+          "event": "item_interaction",
+          "timing": "on",
+          "actor": "source",
+          "subject": "affected",
+          "priority": 0,
+          "dm_confirmation": true
+        },
+        {
+          "event": "movement_end",
+          "timing": "on",
+          "actor": "source",
+          "subject": "affected",
+          "priority": 0,
+          "dm_confirmation": true
+        },
+        {
+          "event": "effect_expiration",
+          "timing": "on",
+          "actor": "source",
+          "subject": "affected",
+          "priority": 0,
+          "dm_confirmation": true
+        }
+      ],
+      "steps": [
+        {
+          "mechanic": "LIGHT_SOURCE",
+          "parameters": {
+            "bright_ft": 20,
+            "dim_additional_ft": 20,
+            "anchor": "torch_item"
+          },
+          "duration": 3600
+        }
+      ],
+      "notes": [
+        "La luz se ancla al objeto y sigue al portador mientras lo lleva."
+      ]
+    },
+    {
+      "id": "damage-mitigation",
+      "title": "Resistencia e inmunidad al daño",
+      "source": "srd-en",
+      "evidence": "SRD 5.1 EN pp. 97, 257–258",
+      "implementation": "pending",
+      "review": "contrasted",
+      "activation": "passive",
+      "triggers": [
+        {
+          "event": "damage_received",
+          "timing": "before",
+          "actor": "source",
+          "subject": "affected",
+          "priority": 0,
+          "dm_confirmation": true
+        }
+      ],
+      "steps": [
+        {
+          "mechanic": "RESISTANCE",
+          "parameters": {
+            "damage_type": "matched_type"
+          }
+        },
+        {
+          "mechanic": "IMMUNITY",
+          "parameters": {
+            "damage_type": "matched_type"
+          }
+        },
+        {
+          "mechanic": "VULNERABILITY",
+          "parameters": {
+            "damage_type": "matched_type"
+          }
+        }
+      ],
+      "notes": [
+        "La resistencia se aplica después de otros modificadores pertinentes, reduce a la mitad y no se acumula por el mismo tipo. La vulnerabilidad duplica. La inmunidad evita el daño de su tipo."
+      ]
+    },
+    {
+      "id": "concentration-loss",
+      "title": "Pérdida de concentración",
+      "source": "srd-en",
+      "evidence": "SRD 5.1 EN p. 102",
+      "implementation": "pending",
+      "review": "contrasted",
+      "activation": "event",
+      "triggers": [
+        {
+          "event": "damage_received",
+          "timing": "after",
+          "actor": "source",
+          "subject": "affected",
+          "priority": 0,
+          "dm_confirmation": true
+        },
+        {
+          "event": "concentration_lost",
+          "timing": "on",
+          "actor": "source",
+          "subject": "affected",
+          "priority": 0,
+          "dm_confirmation": true
+        },
+        {
+          "event": "death",
+          "timing": "after",
+          "actor": "source",
+          "subject": "affected",
+          "priority": 0,
+          "dm_confirmation": true
+        }
+      ],
+      "steps": [
+        {
+          "mechanic": "SAVING_THROW",
+          "parameters": {
+            "ability": "constitution",
+            "dc": {
+              "op": "max",
+              "args": [
+                {
+                  "const": 10
+                },
+                {
+                  "op": "floor_div",
+                  "args": [
+                    {
+                      "variable": "damage_received"
+                    },
+                    {
+                      "const": 2
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "when": {
+            "fact": "event",
+            "operator": "eq",
+            "value": "damage_received"
+          }
+        },
+        {
+          "mechanic": "REMOVE_AREA",
+          "parameters": {
+            "subject": "linked_spell_areas"
+          },
+          "when": {
+            "fact": "event",
+            "operator": "eq",
+            "value": "concentration_lost"
+          }
+        },
+        {
+          "mechanic": "DISMISS_SUMMON",
+          "parameters": {
+            "subject": "linked_summons"
+          },
+          "when": {
+            "fact": "event",
+            "operator": "eq",
+            "value": "concentration_lost"
+          }
+        }
+      ],
+      "notes": [
+        "Hay una salvación por fuente de daño. La concentración también termina al lanzar otro conjuro de concentración, al quedar incapacitado, al morir o voluntariamente."
+      ]
+    },
+    {
+      "id": "legendary-actions",
+      "title": "Acciones legendarias",
+      "source": "srd-en",
+      "evidence": "SRD 5.1 EN p. 260",
+      "implementation": "pending",
+      "review": "contrasted",
+      "activation": "event",
+      "triggers": [
+        {
+          "event": "turn_end",
+          "timing": "after",
+          "actor": "source",
+          "subject": "affected",
+          "priority": 0,
+          "dm_confirmation": true,
+          "when": {
+            "fact": "turn_owner_is_self",
+            "operator": "eq",
+            "value": false
+          },
+          "frequency": "once_per_other_turn_end"
+        },
+        {
+          "event": "turn_start",
+          "timing": "on",
+          "actor": "source",
+          "subject": "affected",
+          "priority": 0,
+          "dm_confirmation": true,
+          "when": {
+            "fact": "turn_owner_is_self",
+            "operator": "eq",
+            "value": true
+          }
+        }
+      ],
+      "steps": [
+        {
+          "mechanic": "RESOURCE_CONSUMPTION",
+          "parameters": {
+            "resource": "legendary_actions",
+            "amount": {
+              "const": 1
+            }
+          },
+          "when": {
+            "fact": "selected_action_cost",
+            "operator": "eq",
+            "value": 1
+          }
+        },
+        {
+          "mechanic": "GRANT_ACTION",
+          "parameters": {
+            "action": "selected_legendary_action"
+          }
+        },
+        {
+          "mechanic": "RESOURCE_RECOVERY",
+          "parameters": {
+            "resource": "legendary_actions",
+            "amount": {
+              "const": 1
+            }
+          },
+          "when": {
+            "fact": "resource_max",
+            "operator": "eq",
+            "value": 1
+          }
+        }
+      ],
+      "notes": [
+        "El presupuesto y coste dependen de la criatura. El piloto fija un perfil de coste y presupuesto unitario. El presupuesto se restablece al inicio del turno propio."
+      ]
+    },
+    {
+      "id": "bardic-inspiration",
+      "title": "Inspiración bárdica",
+      "source": "srd-en",
+      "evidence": "SRD 5.1 EN p. 12",
+      "implementation": "pending",
+      "review": "contrasted",
+      "activation": "bonus_action",
+      "triggers": [
+        {
+          "event": "ability_check",
+          "timing": "after",
+          "actor": "source",
+          "subject": "affected",
+          "priority": 0,
+          "dm_confirmation": true
+        },
+        {
+          "event": "attack",
+          "timing": "after",
+          "actor": "source",
+          "subject": "affected",
+          "priority": 0,
+          "dm_confirmation": true
+        },
+        {
+          "event": "saving_throw",
+          "timing": "after",
+          "actor": "source",
+          "subject": "affected",
+          "priority": 0,
+          "dm_confirmation": true
+        }
+      ],
+      "steps": [
+        {
+          "mechanic": "MODIFY_ROLL",
+          "parameters": {
+            "roll_type": "ability_check_attack_or_save",
+            "amount": {
+              "variable": "bardic_inspiration_die"
+            }
+          },
+          "duration": 600
+        },
+        {
+          "mechanic": "RESOURCE_CONSUMPTION",
+          "parameters": {
+            "resource": "bardic_inspiration",
+            "amount": {
+              "const": 1
+            }
+          }
+        }
+      ],
+      "notes": [
+        "El objetivo es otra criatura a 60 pies que pueda oír. El dado se gasta antes de conocer el resultado. Una criatura solo puede tener un dado a la vez."
+      ]
+    },
+    {
+      "id": "rage-resource",
+      "title": "Recuperación de Furia",
+      "source": "srd-en",
+      "evidence": "SRD 5.1 EN p. 8",
+      "implementation": "pending",
+      "review": "contrasted",
+      "activation": "event",
+      "triggers": [
+        {
+          "event": "long_rest",
+          "timing": "after",
+          "actor": "source",
+          "subject": "affected",
+          "priority": 0,
+          "dm_confirmation": true
+        }
+      ],
+      "steps": [
+        {
+          "mechanic": "RESOURCE_RECOVERY",
+          "parameters": {
+            "resource": "rage",
+            "amount": {
+              "variable": "rage_uses_max"
+            }
+          }
+        }
+      ],
+      "notes": [
+        "Los usos dependen del nivel, se recuperan con descanso largo y el nivel 20 se representa como ilimitado en el perfil de clase."
+      ]
+    }
+  ]
+}

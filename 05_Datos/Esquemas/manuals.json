@@ -1,0 +1,130 @@
+[
+  {
+    "id": "phb",
+    "title_en": "Player’s Handbook",
+    "title_es": "Manual del Jugador",
+    "match": "manual del jugador",
+    "year": 2014,
+    "local_year": null,
+    "edition_publisher": null,
+    "page_offset": 2,
+    "categories": [
+      "race",
+      "subrace",
+      "class",
+      "subclass",
+      "class_feature",
+      "progression",
+      "background",
+      "feat",
+      "spell",
+      "weapon",
+      "armor",
+      "rule",
+      "condition",
+      "creature",
+      "table"
+    ]
+  },
+  {
+    "id": "dmg",
+    "title_en": "Dungeon Master’s Guide",
+    "title_es": "Guía del Dungeon Master",
+    "match": "manual del dungeon master",
+    "year": 2014,
+    "local_year": 2017,
+    "edition_publisher": "Edge Entertainment",
+    "page_offset": 2,
+    "categories": [
+      "magic_item",
+      "trap",
+      "poison",
+      "disease",
+      "hazard",
+      "plane",
+      "rule",
+      "table"
+    ]
+  },
+  {
+    "id": "mm",
+    "title_en": "Monster Manual",
+    "title_es": "Manual de Monstruos",
+    "match": "manual de monstruos",
+    "year": 2014,
+    "local_year": 2017,
+    "edition_publisher": "Edge Entertainment",
+    "page_offset": 1,
+    "categories": [
+      "creature",
+      "npc",
+      "action",
+      "reaction",
+      "legendary_action",
+      "lair_action",
+      "regional_effect"
+    ]
+  },
+  {
+    "id": "xge",
+    "title_en": "Xanathar’s Guide to Everything",
+    "title_es": "Guía de Xanathar para Todo",
+    "match": "xanathar",
+    "year": 2017,
+    "local_year": null,
+    "edition_publisher": "Edge Entertainment",
+    "page_offset": 1,
+    "categories": [
+      "subclass",
+      "class_feature",
+      "feat",
+      "spell",
+      "magic_item",
+      "trap",
+      "rule",
+      "table"
+    ]
+  },
+  {
+    "id": "tce",
+    "title_en": "Tasha’s Cauldron of Everything",
+    "title_es": "El Caldero de Tasha para Todo",
+    "match": "tasha",
+    "year": 2020,
+    "local_year": 2022,
+    "edition_publisher": "Wizards of the Coast",
+    "page_offset": 2,
+    "categories": [
+      "class",
+      "subclass",
+      "class_feature",
+      "progression",
+      "feat",
+      "spell",
+      "magic_item",
+      "rule",
+      "summon",
+      "table"
+    ]
+  },
+  {
+    "id": "mpmm",
+    "title_en": "Mordenkainen Presents: Monsters of the Multiverse",
+    "title_es": "Mordenkainen presenta: Monstruos del Multiverso",
+    "match": "monstruos del multiverso",
+    "year": 2022,
+    "local_year": 2022,
+    "edition_publisher": "Wizards of the Coast",
+    "page_offset": 1,
+    "categories": [
+      "race",
+      "racial_trait",
+      "creature",
+      "npc",
+      "action",
+      "reaction",
+      "bonus_action",
+      "legendary_action"
+    ]
+  }
+]

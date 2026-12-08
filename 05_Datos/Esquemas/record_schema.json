@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://noctari.local/schemas/record-0.1.0.json",
+  "type": "object",
+  "required": ["id", "category", "external_id", "file", "lang", "payload", "review"],
+  "properties": {
+    "id": {"type": "string", "pattern": "^[a-z_]+:[a-z0-9][a-z0-9-]*$"},
+    "category": {"type": "string", "pattern": "^[a-z_]+$"},
+    "external_id": {"type": "string", "minLength": 1},
+    "file": {"type": "string", "minLength": 1},
+    "lang": {"enum": ["es", "en"]},
+    "payload": {"type": "object"},
+    "name": {"type": ["string", "null"]},
+    "page": {"type": ["integer", "null"], "minimum": 1},
+    "printed": {"type": ["string", "null"]},
+    "review": {"enum": ["extracted", "normalized", "linked", "pending", "contrasted", "validated"]},
+    "aliases": {"type": "array", "items": {"type": "string"}},
+    "links": {"type": "array"},
+    "evidence": {"type": "string"}
+  },
+  "additionalProperties": false
+}

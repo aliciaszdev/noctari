@@ -1,0 +1,1463 @@
+{
+  "version": "0.1.0",
+  "ruleset": "2014",
+  "events": [
+    "turn_start",
+    "turn_end",
+    "round_start",
+    "round_end",
+    "combat_start",
+    "combat_end",
+    "movement_start",
+    "movement_end",
+    "area_enter",
+    "area_exit",
+    "area_move",
+    "reach_exit",
+    "damage_received",
+    "attack_hit",
+    "attack_miss",
+    "critical_hit",
+    "attack",
+    "saving_throw",
+    "spell_cast",
+    "concentration_lost",
+    "zero_hp",
+    "death",
+    "healed",
+    "short_rest",
+    "long_rest",
+    "resource_spent",
+    "resource_recovered",
+    "item_interaction",
+    "equipment_change",
+    "form_change",
+    "identity_change",
+    "summon_created",
+    "summon_ended",
+    "effect_expiration",
+    "ability_check"
+  ],
+  "mechanics": [
+    {
+      "id": "DAMAGE",
+      "version": "0.1.0",
+      "type": "damage",
+      "parameters": {
+        "amount": {
+          "type": "formula"
+        },
+        "damage_type": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "amount",
+        "damage_type"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "damage"
+      ]
+    },
+    {
+      "id": "HEAL",
+      "version": "0.1.0",
+      "type": "healing",
+      "parameters": {
+        "amount": {
+          "type": "formula"
+        }
+      },
+      "required": [
+        "amount"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "heal"
+      ]
+    },
+    {
+      "id": "TEMPORARY_HP",
+      "version": "0.1.0",
+      "type": "healing",
+      "parameters": {
+        "amount": {
+          "type": "formula"
+        }
+      },
+      "required": [
+        "amount"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "temporary_hp"
+      ]
+    },
+    {
+      "id": "ATTACK_ROLL",
+      "version": "0.1.0",
+      "type": "roll",
+      "parameters": {
+        "attack_type": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "attack_type"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "attack_roll"
+      ]
+    },
+    {
+      "id": "SAVING_THROW",
+      "version": "0.1.0",
+      "type": "roll",
+      "parameters": {
+        "ability": {
+          "type": "string"
+        },
+        "dc": {
+          "type": "formula"
+        }
+      },
+      "required": [
+        "ability",
+        "dc"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "saving_throw"
+      ]
+    },
+    {
+      "id": "ABILITY_CHECK",
+      "version": "0.1.0",
+      "type": "roll",
+      "parameters": {
+        "ability": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ability"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "ability_check"
+      ]
+    },
+    {
+      "id": "APPLY_CONDITION",
+      "version": "0.1.0",
+      "type": "condition",
+      "parameters": {
+        "condition": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "condition"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "apply_condition"
+      ]
+    },
+    {
+      "id": "REMOVE_CONDITION",
+      "version": "0.1.0",
+      "type": "condition",
+      "parameters": {
+        "condition": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "condition"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "remove_condition"
+      ]
+    },
+    {
+      "id": "MODIFY_STAT",
+      "version": "0.1.0",
+      "type": "stat",
+      "parameters": {
+        "stat": {
+          "type": "string"
+        },
+        "amount": {
+          "type": "formula"
+        }
+      },
+      "required": [
+        "stat",
+        "amount"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "modify_stat"
+      ]
+    },
+    {
+      "id": "REPLACE_STAT",
+      "version": "0.1.0",
+      "type": "stat",
+      "parameters": {
+        "stat": {
+          "type": "string"
+        },
+        "amount": {
+          "type": "formula"
+        }
+      },
+      "required": [
+        "stat",
+        "amount"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "replace_stat"
+      ]
+    },
+    {
+      "id": "ADVANTAGE",
+      "version": "0.1.0",
+      "type": "roll",
+      "parameters": {
+        "roll_type": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "roll_type"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "advantage"
+      ]
+    },
+    {
+      "id": "DISADVANTAGE",
+      "version": "0.1.0",
+      "type": "roll",
+      "parameters": {
+        "roll_type": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "roll_type"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "disadvantage"
+      ]
+    },
+    {
+      "id": "FORCED_MOVEMENT",
+      "version": "0.1.0",
+      "type": "movement",
+      "parameters": {
+        "distance_ft": {
+          "type": "number",
+          "unit": "ft",
+          "minimum": 0
+        },
+        "direction": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "distance_ft",
+        "direction"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "forced_movement"
+      ]
+    },
+    {
+      "id": "TELEPORT",
+      "version": "0.1.0",
+      "type": "movement",
+      "parameters": {
+        "distance_ft": {
+          "type": "number",
+          "unit": "ft",
+          "minimum": 0
+        },
+        "destination": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "distance_ft",
+        "destination"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "teleport"
+      ]
+    },
+    {
+      "id": "SUMMON",
+      "version": "0.1.0",
+      "type": "actor",
+      "parameters": {
+        "options": {
+          "type": "array"
+        },
+        "controller": {
+          "type": "string"
+        },
+        "initiative": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "options",
+        "controller",
+        "initiative"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "summon"
+      ]
+    },
+    {
+      "id": "DISMISS_SUMMON",
+      "version": "0.1.0",
+      "type": "actor",
+      "parameters": {
+        "subject": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "subject"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "dismiss_summon"
+      ]
+    },
+    {
+      "id": "TRANSFORM",
+      "version": "0.1.0",
+      "type": "actor",
+      "parameters": {
+        "profile": {
+          "type": "string"
+        },
+        "preserve": {
+          "type": "array"
+        },
+        "replace": {
+          "type": "array"
+        },
+        "restore": {
+          "type": "array"
+        }
+      },
+      "required": [
+        "profile",
+        "preserve",
+        "replace",
+        "restore"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "transform"
+      ]
+    },
+    {
+      "id": "RESTORE_FORM",
+      "version": "0.1.0",
+      "type": "actor",
+      "parameters": {
+        "profile": {
+          "type": "string"
+        },
+        "restore": {
+          "type": "array"
+        }
+      },
+      "required": [
+        "profile",
+        "restore"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "restore_form"
+      ]
+    },
+    {
+      "id": "CHANGE_APPEARANCE",
+      "version": "0.1.0",
+      "type": "actor",
+      "parameters": {
+        "preserve": {
+          "type": "array"
+        }
+      },
+      "required": [
+        "preserve"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "change_appearance"
+      ]
+    },
+    {
+      "id": "CHANGE_PROFILE",
+      "version": "0.1.0",
+      "type": "actor",
+      "parameters": {
+        "profile": {
+          "type": "string"
+        },
+        "preserve": {
+          "type": "array"
+        },
+        "replace": {
+          "type": "array"
+        },
+        "restore": {
+          "type": "array"
+        }
+      },
+      "required": [
+        "profile",
+        "preserve",
+        "replace",
+        "restore"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "change_profile"
+      ]
+    },
+    {
+      "id": "CREATE_AREA",
+      "version": "0.1.0",
+      "type": "area",
+      "parameters": {
+        "shape": {
+          "type": "string"
+        },
+        "origin": {
+          "type": "string"
+        },
+        "size_ft": {
+          "type": "number",
+          "unit": "ft",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "shape",
+        "origin",
+        "size_ft"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "create_area"
+      ]
+    },
+    {
+      "id": "MOVE_AREA",
+      "version": "0.1.0",
+      "type": "area",
+      "parameters": {
+        "destination": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "destination"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "move_area"
+      ]
+    },
+    {
+      "id": "REMOVE_AREA",
+      "version": "0.1.0",
+      "type": "area",
+      "parameters": {
+        "subject": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "subject"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "remove_area"
+      ]
+    },
+    {
+      "id": "CONCENTRATION",
+      "version": "0.1.0",
+      "type": "resource",
+      "parameters": {
+        "owner": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "concentration"
+      ]
+    },
+    {
+      "id": "RESOURCE_CONSUMPTION",
+      "version": "0.1.0",
+      "type": "resource",
+      "parameters": {
+        "resource": {
+          "type": "string"
+        },
+        "amount": {
+          "type": "formula"
+        }
+      },
+      "required": [
+        "resource",
+        "amount"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "resource_consumption"
+      ]
+    },
+    {
+      "id": "RESOURCE_RECOVERY",
+      "version": "0.1.0",
+      "type": "resource",
+      "parameters": {
+        "resource": {
+          "type": "string"
+        },
+        "amount": {
+          "type": "formula"
+        }
+      },
+      "required": [
+        "resource",
+        "amount"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "resource_recovery"
+      ]
+    },
+    {
+      "id": "RECHARGE",
+      "version": "0.1.0",
+      "type": "resource",
+      "parameters": {
+        "resource": {
+          "type": "string"
+        },
+        "roll": {
+          "type": "formula"
+        }
+      },
+      "required": [
+        "resource",
+        "roll"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "recharge"
+      ]
+    },
+    {
+      "id": "RESISTANCE",
+      "version": "0.1.0",
+      "type": "damage",
+      "parameters": {
+        "damage_type": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "damage_type"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "resistance"
+      ]
+    },
+    {
+      "id": "IMMUNITY",
+      "version": "0.1.0",
+      "type": "damage",
+      "parameters": {
+        "damage_type": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "damage_type"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "immunity"
+      ]
+    },
+    {
+      "id": "VULNERABILITY",
+      "version": "0.1.0",
+      "type": "damage",
+      "parameters": {
+        "damage_type": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "damage_type"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "vulnerability"
+      ]
+    },
+    {
+      "id": "GRANT_ACTION",
+      "version": "0.1.0",
+      "type": "action",
+      "parameters": {
+        "action": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "grant_action"
+      ]
+    },
+    {
+      "id": "MODIFY_MOVEMENT",
+      "version": "0.1.0",
+      "type": "movement",
+      "parameters": {
+        "mode": {
+          "type": "string"
+        },
+        "amount": {
+          "type": "formula"
+        }
+      },
+      "required": [
+        "mode",
+        "amount"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "modify_movement"
+      ]
+    },
+    {
+      "id": "MODIFY_VISION",
+      "version": "0.1.0",
+      "type": "sense",
+      "parameters": {
+        "mode": {
+          "type": "string"
+        },
+        "distance_ft": {
+          "type": "number",
+          "unit": "ft",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "mode",
+        "distance_ft"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "modify_vision"
+      ]
+    },
+    {
+      "id": "LIGHT_SOURCE",
+      "version": "0.1.0",
+      "type": "sense",
+      "parameters": {
+        "bright_ft": {
+          "type": "number",
+          "unit": "ft",
+          "minimum": 0
+        },
+        "dim_additional_ft": {
+          "type": "number",
+          "unit": "ft",
+          "minimum": 0
+        },
+        "anchor": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "bright_ft",
+        "dim_additional_ft",
+        "anchor"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "light_source"
+      ]
+    },
+    {
+      "id": "COVER",
+      "version": "0.1.0",
+      "type": "targeting",
+      "parameters": {
+        "degree": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "degree"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "cover"
+      ]
+    },
+    {
+      "id": "DISPEL",
+      "version": "0.1.0",
+      "type": "counter",
+      "parameters": {
+        "subject": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "subject"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "dispel"
+      ]
+    },
+    {
+      "id": "COUNTERSPELL",
+      "version": "0.1.0",
+      "type": "counter",
+      "parameters": {
+        "subject": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "subject"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "counterspell"
+      ]
+    },
+    {
+      "id": "EXTRA_ATTACK",
+      "version": "0.1.0",
+      "type": "action",
+      "parameters": {
+        "amount": {
+          "type": "formula"
+        }
+      },
+      "required": [
+        "amount"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "extra_attack"
+      ]
+    },
+    {
+      "id": "REACTION",
+      "version": "0.1.0",
+      "type": "action",
+      "parameters": {
+        "action": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "reaction"
+      ]
+    },
+    {
+      "id": "DAMAGE_REDIRECTION",
+      "version": "0.1.0",
+      "type": "damage",
+      "parameters": {
+        "subject": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "subject"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "damage_redirection"
+      ]
+    },
+    {
+      "id": "GRANT_PROFICIENCY",
+      "version": "0.1.0",
+      "type": "stat",
+      "parameters": {
+        "proficiency": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "proficiency"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "grant_proficiency"
+      ]
+    },
+    {
+      "id": "GRANT_SPELL",
+      "version": "0.1.0",
+      "type": "action",
+      "parameters": {
+        "spell": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "spell"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "grant_spell"
+      ]
+    },
+    {
+      "id": "MODIFY_ROLL",
+      "version": "0.1.0",
+      "type": "roll",
+      "parameters": {
+        "roll_type": {
+          "type": "string"
+        },
+        "amount": {
+          "type": "formula"
+        }
+      },
+      "required": [
+        "roll_type",
+        "amount"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "modify_roll"
+      ]
+    },
+    {
+      "id": "MODIFY_CRITICAL_RANGE",
+      "version": "0.1.0",
+      "type": "roll",
+      "parameters": {
+        "minimum": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "minimum"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "modify_critical_range"
+      ]
+    },
+    {
+      "id": "CREATE_OBJECT",
+      "version": "0.1.0",
+      "type": "object",
+      "parameters": {
+        "object": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "object"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "create_object"
+      ]
+    },
+    {
+      "id": "DESTROY_OBJECT",
+      "version": "0.1.0",
+      "type": "object",
+      "parameters": {
+        "subject": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "subject"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "destroy_object"
+      ]
+    },
+    {
+      "id": "APPLY_AURA",
+      "version": "0.1.0",
+      "type": "area",
+      "parameters": {
+        "radius_ft": {
+          "type": "number",
+          "unit": "ft",
+          "minimum": 0
+        },
+        "anchor": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "radius_ft",
+        "anchor"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "apply_aura"
+      ]
+    },
+    {
+      "id": "RESTRICT_ACTION",
+      "version": "0.1.0",
+      "type": "action",
+      "parameters": {
+        "rule": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rule"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "restrict_action"
+      ]
+    },
+    {
+      "id": "MODIFY_TARGETING",
+      "version": "0.1.0",
+      "type": "targeting",
+      "parameters": {
+        "restriction": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "restriction"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "modify_targeting"
+      ]
+    },
+    {
+      "id": "AUDIBLE_EVENT",
+      "version": "0.1.0",
+      "type": "sense",
+      "parameters": {
+        "distance_ft": {
+          "type": "number",
+          "unit": "ft",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "distance_ft"
+      ],
+      "aggregation": "rule-dependent",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "audible_event"
+      ]
+    }
+  ]
+}

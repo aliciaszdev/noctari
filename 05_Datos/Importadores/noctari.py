@@ -1,0 +1,190 @@
+"""Comandos de compilación y mantenimiento del compendio offline."""
+import argparse
+import sqlite3
+import sys
+import tempfile
+from contextlib import closing
+from datetime import datetime
+from pathlib import Path
+
+from jsonschema import Draft202012Validator
+
+from acquire import acquire, open5e
+from common import DATA, DATABASE, REPORTS, compact, connect, decode, migrate, normalized, register, write_json
+
+sys.path.insert(0,str(DATA / "Validaciones"))
+from reports import generate, validate
+
+
+def mechanics(db):
+    folder = DATA / "Mecanicas"
+    catalog = decode(folder / "mechanics_catalog.json")
+    cases = decode(folder / "mechanics_cases.json")
+    schema = decode(folder / "mechanics_schema.json")
+    Draft202012Validator.check_schema(schema)
+    Draft202012Validator(schema).validate(cases)
+    if {r["id"] for r in catalog["mechanics"]} != {rule["properties"]["mechanic"]["const"]
+            for rule in schema["$defs"]["step"]["oneOf"][0]["oneOf"]}:
+        raise ValueError("El esquema y el catálogo de mecánicas difieren")
+    with db:
+        db.execute("DELETE FROM mechanic_case")
+        db.execute("DELETE FROM mechanic")
+        db.executemany("INSERT INTO mechanic VALUES(?,?,?,?)",(
+            (r["id"],r["version"],compact(r),r["implementation"]) for r in catalog["mechanics"]))
+        for case in cases["cases"]:
+            entity = case.get("entity")
+            if entity and not db.execute("SELECT 1 FROM current_entity WHERE id=?",(entity,)).fetchone():
+                entity = None
+            db.execute("INSERT INTO mechanic_case VALUES(?,?,?,?,?)",
+                       (case["id"],entity,case["source"],case["evidence"],compact(case)))
+            db.executemany("INSERT INTO mechanic_trigger VALUES(?,?,?,?,?)",
+                           ((case["id"],i,t["event"],t["priority"],t["timing"]) for i,t in enumerate(case["triggers"])))
+
+
+def prepare(db):
+    migrate(db)
+    with db:
+        register(db)
+
+
+def build(path, *, only=None, report=True, export_stage=True):
+    from import_data import import_all
+
+    with closing(connect(path)) as db:
+        prepare(db)
+        result = import_all(db,only=only,export_stage=export_stage)
+        mechanics(db)
+        db.execute("ANALYZE")
+        db.commit()
+        checks = validate(db)
+        if not checks["ok"]:
+            raise RuntimeError(compact(checks))
+        return {"sources":result,"totals":generate(db,path) if report else None}
+
+
+def snapshot(source,target):
+    target.parent.mkdir(parents=True,exist_ok=True)
+    with target.open("xb"):
+        pass
+    try:
+        with closing(connect(source,readonly=True)) as src, closing(connect(target)) as dst:
+            src.backup(dst)
+            if not validate(dst)["ok"]:
+                raise ValueError("La copia no supera la validación técnica")
+    except BaseException:
+        target.unlink(missing_ok=True)
+        raise
+
+
+def search(path, text, lang, limit, offset):
+    terms = [t for t in text.split() if any(ch.isalnum() for ch in t)]
+    if not terms:
+        return []
+    query = " AND ".join('"' + t.replace('"','""') + '"' for t in terms)
+    if limit not in range(1,201) or offset < 0:
+        raise ValueError("Límite 1–200 y desplazamiento >= 0")
+    with closing(connect(path,readonly=True)) as db:
+        db.create_function("normalized",1,normalized,deterministic=True)
+        name_query = normalized(text)
+        return [dict(row) for row in db.execute("""
+            WITH candidates AS (
+                SELECT l.entity_id,l.name,l.lang,v.source_id,
+                    CASE WHEN normalized(l.name)=? THEN 0
+                         WHEN instr(normalized(l.name),?)=1 THEN 1
+                         WHEN instr(normalized(l.name),?)>0 THEN 2 ELSE 3 END AS relevance,
+                    CASE s.authority WHEN 'publisher' THEN 0 WHEN 'publisher_local' THEN 1 ELSE 2 END AS authority,
+                    l.id
+                FROM label_fts JOIN label l ON l.id=label_fts.rowid
+                    JOIN entity_version v ON v.id=l.version_id JOIN source s ON s.id=v.source_id
+                WHERE label_fts MATCH ? AND v.active AND (?='any' OR l.lang=?)
+            ), matches AS (
+                SELECT *,row_number() OVER (PARTITION BY entity_id ORDER BY relevance,authority,id) AS preference
+                FROM candidates
+            ) SELECT entity_id,name,lang,source_id FROM matches
+            WHERE preference=1 ORDER BY relevance,name COLLATE NOCASE,entity_id LIMIT ? OFFSET ?
+        """,(name_query,name_query,name_query,query,lang,lang,limit,offset))]
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--db",type=Path,default=DATABASE)
+    commands = parser.add_subparsers(dest="command",required=True)
+    for command in ("register","migrate","validate","report","rebuild","normalize","update"):
+        commands.add_parser(command)
+    download = commands.add_parser("download")
+    download.add_argument("sources",nargs="*")
+    download.add_argument("--refresh",action="store_true")
+    download.add_argument("--open5e",action="store_true")
+    inventory = commands.add_parser("extract",aliases=["inventory"])
+    inventory.add_argument("--ocr",action="store_true")
+    inventory.add_argument("--windows-ocr",action="store_true")
+    inventory.add_argument("--render",action="store_true")
+    inventory.add_argument("--refresh",action="store_true")
+    imp = commands.add_parser("import")
+    imp.add_argument("sources",nargs="*")
+    imp.add_argument("--dry-run",action="store_true")
+    for name in ("backup","restore"):
+        commands.add_parser(name).add_argument("file",type=Path)
+    find = commands.add_parser("search")
+    find.add_argument("text")
+    find.add_argument("--lang",choices=("es","en","any"),default="es")
+    find.add_argument("--limit",type=int,default=30)
+    find.add_argument("--offset",type=int,default=0)
+    args = parser.parse_args(argv)
+    cmd, path = args.command,args.db
+    if cmd == "download":
+        failures = acquire(args.sources,args.refresh)
+        if args.open5e:
+            from normalize import OPEN5E
+            failures += open5e(k for k in OPEN5E if k not in {"skills","services","races","itemsets"})
+        write_json(REPORTS / "acquisition_issues.json",failures)
+        result = {"errors":failures,"ok":not failures}
+    elif cmd in ("inventory","extract"):
+        from documents import extract
+        errors = extract(ocr=args.ocr or args.windows_ocr,use_windows_ocr=args.windows_ocr,
+                         render=args.render,refresh=args.refresh)
+        result = {"errors":errors,"ok":not errors}
+    elif cmd in ("normalize","import","update","rebuild"):
+        only = getattr(args,"sources",None) or None
+        simulate = cmd=="normalize" or getattr(args,"dry_run",False)
+        if simulate or cmd=="rebuild":
+            path.parent.mkdir(parents=True,exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=path.parent) as temp:
+                work = Path(temp)/"build.sqlite"
+                if simulate and path.exists():
+                    snapshot(path,work)
+                result = build(work,only=only,report=False,export_stage=cmd!="import")
+                if not simulate:
+                    if path.exists():
+                        stamp = datetime.now().astimezone().strftime("%Y%m%d-%H%M%S-%f")
+                        saved = DATA / "Backups" / f"before-rebuild-{stamp}.sqlite"
+                        snapshot(path,saved)
+                        result["backup"] = str(saved)
+                    work.replace(path)
+                    with closing(connect(path,readonly=True)) as db:
+                        result["totals"] = generate(db,path)
+        else:
+            result = build(path,only=only)
+    elif cmd in ("migrate","register"):
+        with closing(connect(path)) as db:
+            prepare(db)
+        result = {"ok":True,"file":str(path)}
+    elif cmd in ("validate","report"):
+        with closing(connect(path,readonly=True)) as db:
+            result = validate(db) if cmd=="validate" else generate(db,path)
+    elif cmd=="search":
+        result = search(path,args.text,args.lang,args.limit,args.offset)
+    else:
+        source,target = (path,args.file) if cmd=="backup" else (args.file,path)
+        snapshot(source,target)
+        result = {"ok":True,"file":str(target)}
+    print(compact(result))
+    return int(isinstance(result,dict) and result.get("ok") is False)
+
+
+if __name__=="__main__":
+    try:
+        raise SystemExit(main())
+    except (ValueError,OSError,RuntimeError,sqlite3.Error) as error:
+        print(f"Noctari: {error}",file=sys.stderr)
+        raise SystemExit(1) from error

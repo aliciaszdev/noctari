@@ -1,0 +1,536 @@
+{
+  "spell:thunderwave": {
+    "names": [
+      "Ola atronadora",
+      "Üla Atronadora"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "spell:misty-step": {
+    "names": [
+      "Paso brumoso"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "spell:cure-wounds": {
+    "names": [
+      "Curar heridas"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "spell:mass-cure-wounds": {
+    "names": [
+      "Curar heridas en masa"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "spell:silence": {
+    "names": [
+      "Silencio"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "spell:conjure-animals": {
+    "names": [
+      "Conjurar animales"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "spell:acid-arrow": {
+    "names": [
+      "Flecha ácida",
+      "Flecha ácida de Melf"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "spell:light": {
+    "names": [
+      "Luz"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "spell:fireball": {
+    "names": [
+      "Bola de fuego"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "spell:mage-armor": {
+    "names": [
+      "Armadura de mago"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "spell:dispel-magic": {
+    "names": [
+      "Disipar magia"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "spell:counterspell": {
+    "names": [
+      "Contrahechizo"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "spell:polymorph": {
+    "names": [
+      "Polimorfar",
+      "Polimorfia"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "spell:magic-missile": {
+    "names": [
+      "Proyectil mágico"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "spell:enlarge-reduce": {
+    "names": [
+      "Agrandar/reducir"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "spell:bless": {
+    "names": [
+      "Bendecir"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "spell:shield": {
+    "names": [
+      "Escudo"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "spell:find-familiar": {
+    "names": [
+      "Encontrar familiar"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "spell:invisibility": {
+    "names": [
+      "Invisibilidad"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "spell:detect-magic": {
+    "names": [
+      "Detectar magia"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "spell:fly": {
+    "names": [
+      "Volar"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "spell:lightning-bolt": {
+    "names": [
+      "Relámpago"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "class:barbarian": {
+    "names": [
+      "Bárbaro"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "class:bard": {
+    "names": [
+      "Bardo"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "class:cleric": {
+    "names": [
+      "Clérigo"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "class:druid": {
+    "names": [
+      "Druida"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "class:fighter": {
+    "names": [
+      "Guerrero"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "class:monk": {
+    "names": [
+      "Monje"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "class:paladin": {
+    "names": [
+      "Paladín"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "class:ranger": {
+    "names": [
+      "Explorador"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "class:rogue": {
+    "names": [
+      "Pícaro"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "class:sorcerer": {
+    "names": [
+      "Hechicero"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "class:warlock": {
+    "names": [
+      "Brujo"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "class:wizard": {
+    "names": [
+      "Mago"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "race:elf": {
+    "names": [
+      "Elfo"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "race:dwarf": {
+    "names": [
+      "Enano"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "race:human": {
+    "names": [
+      "Humano"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "race:halfling": {
+    "names": [
+      "Mediano"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "race:dragonborn": {
+    "names": [
+      "Dracónido"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "race:gnome": {
+    "names": [
+      "Gnomo"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "race:half-elf": {
+    "names": [
+      "Semielfo"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "race:half-orc": {
+    "names": [
+      "Semiorco"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "race:tiefling": {
+    "names": [
+      "Tiefling"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "subrace:high-elf": {
+    "names": [
+      "Alto elfo"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "subrace:hill-dwarf": {
+    "names": [
+      "Enano de las colinas"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "subrace:rock-gnome": {
+    "names": [
+      "Gnomo de las rocas"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "subrace:lightfoot-halfling": {
+    "names": [
+      "Mediano piesligeros"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "condition:blinded": {
+    "names": [
+      "Cegado"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "condition:charmed": {
+    "names": [
+      "Hechizado"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "condition:deafened": {
+    "names": [
+      "Ensordecido"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "condition:exhaustion": {
+    "names": [
+      "Cansancio",
+      "Agotamiento"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "condition:frightened": {
+    "names": [
+      "Asustado"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "condition:grappled": {
+    "names": [
+      "Agarrado"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "condition:incapacitated": {
+    "names": [
+      "Incapacitado"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "condition:invisible": {
+    "names": [
+      "Invisible"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "condition:paralyzed": {
+    "names": [
+      "Paralizado"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "condition:petrified": {
+    "names": [
+      "Petrificado"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "condition:poisoned": {
+    "names": [
+      "Envenenado"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "condition:prone": {
+    "names": [
+      "Derribado"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "condition:restrained": {
+    "names": [
+      "Apresado"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "condition:stunned": {
+    "names": [
+      "Aturdido"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "condition:unconscious": {
+    "names": [
+      "Inconsciente"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "creature:aboleth": {
+    "names": [
+      "Aboleth"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "creature:goblin": {
+    "names": [
+      "Goblin"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "creature:hobgoblin": {
+    "names": [
+      "Hobgoblin"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "creature:goblin-boss": {
+    "names": [
+      "Jefe goblin"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "creature:giant-ape": {
+    "names": [
+      "Simio gigante"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "creature:owlbear": {
+    "names": [
+      "Oso lechuza"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "creature:invisible-stalker": {
+    "names": [
+      "Acechador invisible"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "creature:acolyte": {
+    "names": [
+      "Acólito"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "creature:commoner": {
+    "names": [
+      "Plebeyo"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "creature:cultist": {
+    "names": [
+      "Sectario"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "creature:veteran": {
+    "names": [
+      "Veterano"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "creature:ancient-red-dragon": {
+    "names": [
+      "Dragón rojo anciano"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "creature:brown-bear": {
+    "names": [
+      "Oso pardo"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "creature:black-bear": {
+    "names": [
+      "Oso negro"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "creature:wolf": {
+    "names": [
+      "Lobo"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "creature:dire-wolf": {
+    "names": [
+      "Lobo terrible"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "creature:giant-spider": {
+    "names": [
+      "Araña gigante"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "creature:killer-whale": {
+    "names": [
+      "Orca"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "creature:giant-eagle": {
+    "names": [
+      "Águila gigante"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "creature:giant-owl": {
+    "names": [
+      "Búho gigante"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "creature:giant-octopus": {
+    "names": [
+      "Pulpo gigante"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "rule_section:opportunity-attacks": {
+    "names": [
+      "Ataques de oportunidad"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "rule_section:concentration": {
+    "names": [
+      "Concentración"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "rule_section:short-rest": {
+    "names": [
+      "Descanso corto",
+      "Descanso breve"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "rule_section:long-rest": {
+    "names": [
+      "Descanso largo",
+      "Descanso prolongado"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  },
+  "equipment:torch": {
+    "names": [
+      "Antorcha"
+    ],
+    "evidence": "Términos de búsqueda para localizar cabeceras en SRD 5.1 ES y manual local; los nombres se emplean solo al encontrar evidencia documental."
+  }
+}

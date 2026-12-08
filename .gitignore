@@ -23,6 +23,8 @@ vendor/
 *.whl
 *.zip
 /tmp/
+/.coverage
+*.swp
 
 # Private content, derived files and local databases
 *.pdf
@@ -38,5 +40,11 @@ vendor/
 /05_Datos/Fuentes_Externas/Originales/**
 /05_Datos/Fuentes_Externas/Normalizadas/**
 /05_Datos/Informes/Privados/**
+/05_Datos/Informes/*.json
+/05_Datos/Informes/*_report.csv
+/05_Datos/Informes/catalog_counts.csv
+/05_Datos/Informes/missing_records.csv
+/05_Datos/Informes/RESULTADOS_LOCALES.md
+/01_Documentacion/Prompts/FASE_01_COMPENDIO.md
 /08_Versiones/**
 !**/.gitkeep
