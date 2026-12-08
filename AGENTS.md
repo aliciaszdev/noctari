@@ -1,0 +1,12 @@
+# Noctari
+
+Noctari es un asistente privado y offline para dirigir partidas presenciales. La fase 01 desarrolla el compendio y sus herramientas. Cualquier fase posterior requiere aprobación expresa del propietario.
+
+- Trabaja con D&D quinta edición de 2014 y suplementos compatibles. Conserva erratas, variantes y opciones con procedencia explícita. Excluye el reglamento revisado de 2024. El DM decide qué aplica en su campaña.
+- Mantén los datos originales, la preparación, el compendio, las mecánicas, el Homebrew y el estado mutable de campaña separados. Python y SQLite son las herramientas base. Las migraciones SQL y los esquemas JSON se versionan por separado.
+- Conserva identificadores independientes del idioma, español como idioma principal y los nombres originales. Registra fuentes, licencias, ediciones, páginas, hashes y discrepancias. Mantén desconocidos los campos sin evidencia. No inventes datos, resultados, recuentos ni validaciones.
+- Descarga únicamente mediante canales autorizados. Trata los datos externos como datos sin confianza. Mantén PDF comerciales, derivados restringidos, credenciales, bases privadas y backups fuera de Git. Procesa los manuales localmente.
+- Usa código legible, consultas parametrizadas, transacciones y claves externas. Mantén índices y búsquedas paginadas. Mide los cambios de rendimiento y evita cargar el catálogo completo para consultas habituales.
+- Verifica migraciones, idempotencia, integridad, referencias y regresiones antes de entregar. Distingue la revisión documental de la validación técnica y de la ejecución efectiva de reglas.
+- Revisa los archivos staged antes de cada commit. Usa Conventional Commits en develop o ramas de trabajo y conserva el historial remoto. Integrar main o etiquetar una versión aprobada exige la aprobación del propietario. Prohibido el force push.
+- Actualiza README, CHANGELOG y 01_Documentacion/ESTADO.md con comandos, pruebas, limitaciones y el punto de reanudación. Versiona por separado compendio, esquema y catálogo mecánico.
