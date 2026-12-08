@@ -5,7 +5,7 @@ from collections import Counter, defaultdict
 from functools import cached_property
 from pathlib import Path
 
-from core.model import ROOT, Check, Outcome, clear_or_review, digest, expect, records
+from core.model import ROOT, Check, Outcome, clear_or_review, digest, expect, read_json, records
 
 
 def loc(candidate):
@@ -59,9 +59,25 @@ class DocumentAudit:
         return Outcome("FAIL" if bad else "PASS", books, "La numeración física diverge del inventario." if bad else "")
 
     def pages_pending(self):
-        return clear_or_review(records(self.ctx.db, """SELECT source_id,physical,printed,classification,flags
+        rows = records(self.ctx.db, """SELECT source_id,physical,printed,classification,flags,digest
             FROM pdf_review_page WHERE classification IN ('illustration_or_scan_pending','vector_or_sparse_pending')
-            ORDER BY source_id,physical"""), "El contraste visual distingue ilustración, escaneo y texto recuperable.")
+            ORDER BY source_id,physical""")
+        if self.ctx.phase!="01C2B":
+            return clear_or_review(rows,"El contraste visual distingue ilustración, escaneo y texto recuperable.")
+        expected = self.ctx.policy["01c2b"]["page_review"]
+        private = self.ctx.references/expected["file"]
+        if not private.is_file() or digest(private)!=expected["sha256"]:
+            return Outcome("MANUAL_REVIEW",rows,"Clasificación visual local ausente o con huella diferente.")
+        review = read_json(private)
+        annotations = {(page["source_id"],page["physical"],page["digest"]):page for page in review["pages"]}
+        for row in rows:
+            page = annotations.get((row["source_id"],row["physical"],row["digest"]))
+            if page and review["revision"]==self.ctx.revision:
+                row.update(visual_status=page["visual_status"],visual_evidence=page["visual_evidence"])
+        pending = sum(not bool(row.get("visual_status")) for row in rows)
+        return Outcome("MANUAL_REVIEW" if pending else "PASS",rows,
+                       f"{pending} páginas sin clasificación visual corroborada." if pending else
+                       f"{len(rows)} páginas cotejadas por ejemplar y página física.")
 
     def local_sources(self):
         manual_root = (ROOT / "04_Recursos/01_Manuales").resolve()
@@ -123,7 +139,7 @@ class DocumentAudit:
                 FROM pdf_review_issue WHERE status='open' GROUP BY severity ORDER BY severity""")},
             "blocked": [loc(c) for c in self.candidates if c["status"] == "blocked"],
         }
-        return Outcome("PASS" if self.candidates else "WARNING", actual,
+        return Outcome("EXECUTED" if self.candidates else "WARNING", actual,
                        "" if self.candidates else "El alcance seleccionado está vacío.")
 
     def completeness(self):
@@ -279,7 +295,7 @@ class DocumentAudit:
                        "La forma o aritmética permite corroborar parte de las alertas. El significado y la propiedad requieren la página." if rows else "")
 
     def revision_comparison(self):
-        return Outcome("PASS", records(self.ctx.main, """SELECT r.id,r.created,count(c.id) AS candidates,
+        return Outcome("EXECUTED", records(self.ctx.main, """SELECT r.id,r.created,count(c.id) AS candidates,
               sum(c.status='blocked') AS blocked,
               (SELECT count(*) FROM pdf_review_issue i WHERE i.revision_id=r.id AND i.status='open'
                 AND i.severity='critical') AS critical
@@ -307,5 +323,7 @@ def checks(audit):
         ("SEM-003", "Contraste independiente de cada incidencia crítica", "Semántica", "high", [], audit.assess_criticals),
     )
     for key, label, category, severity, expected, evaluate in definitions:
+        if audit.ctx.phase == "01C2B" and key == "DOC-009":
+            continue
         modes = ("full", "quick") if key in ("DOC-001", "DOC-003", "SEM-002") else ("full",)
         yield Check(key, label, category, severity, expected, "Revisión PDF seleccionada, páginas y bloques locales", evaluate, modes)

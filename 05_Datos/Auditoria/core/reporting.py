@@ -4,6 +4,7 @@ import re
 from collections import Counter, defaultdict
 
 from core.model import AUDITOR, read_json
+from core.review_queue import make_queue
 
 
 SAFE_SQL = set("""id issue_id candidate_id canonical_id origin_version_id source_id revision_id page_id physical printed
@@ -56,7 +57,7 @@ def get(report, check_id, default=None):
 
 
 def is_regression(row):
-    return re.match(r"01C2A?-REG-", row["id"]) and row["actual"]
+    return re.match(r"01C2[AB]?-REG-", row["id"]) and row["actual"]
 
 
 def regression_summary(report):
@@ -72,6 +73,10 @@ def regression_summary(report):
         group["found" if expected else "false_positive"] += bool(after["found"])
         group["fields"] += len(after["fields"])
         group["correct"] += sum(field["passed"] for field in after["fields"])
+        group["positives_without_flags"] += expected and after["found"]>0 and after.get("flags")==[]
+        group["true_positive"] += bool(after["found"]) and expected
+        group["false_negative"] += not after["found"] and expected
+        group["true_negative"] += not after["found"] and not expected
         if before := actual["before"]:
             group["before_found" if expected else "before_false_positive"] += bool(before["found"])
             group["before_correct"] += sum(field["passed"] for field in before["fields"])
@@ -97,7 +102,7 @@ def history(report, directory):
                                                  "run_id": snapshot["run_id"]})
     if report["scope"] == full:
         phases[report["phase"]] = {"dictamen": report["dictamen"], "date": report["created_utc"], "run_id": report["run_id"]}
-    report["phases"] = {phase: phases.get(phase) for phase in ("01", "01B", "01C1", "01C2", "01C2A")}
+    report["phases"] = {phase: phases.get(phase) for phase in ("01", "01B", "01C1", "01C2", "01C2A","01C2B")}
     if prior is None:
         report["previous"] = None
         return
@@ -140,7 +145,7 @@ def comparison(report):
             f"Ejecución anterior `{prior['run_id']}` · revisión `{prior['revision']}` · {prior['dictamen']}.",
             "" if prior["same_scope_and_version"] else "La versión de criterios cambió entre ejecuciones.", "",
             table(("Estado", "Anterior", "Actual"),
-                  ((key, prior["summary"][key], value) for key, value in report["summary"].items())),
+                  ((key, prior["summary"].get(key,0), value) for key, value in report["summary"].items())),
             "", f"Duración anterior {prior['performance']['seconds']} s. Duración actual {report['performance']['seconds']} s.", "",
             table(("Control", "Anterior", "Actual"), ((r["id"], r["before"], r["after"]) for r in prior["changes"]))
             if prior["changes"] else "Los estados por control coinciden.", ""]
@@ -151,10 +156,12 @@ def evaluations(report, external):
     if not summaries:
         return []
     lines = ["## Regresión y evaluación independiente", "",
-             table(("Muestra", "Positivos encontrados/esperados", "Falsos positivos/negativos",
+             table(("Muestra", "VP / positivos", "FN / positivos", "FP / negativos", "VN / negativos",
                     "Campos correctos antes", "Campos correctos ahora"),
-                   ((key, f"{s.get('found', 0)}/{s.get('positive', 0)}",
+                   ((key, f"{s.get('true_positive', 0)}/{s.get('positive', 0)}",
+                     f"{s.get('false_negative', 0)}/{s.get('positive', 0)}",
                      f"{s.get('false_positive', 0)}/{s.get('negative', 0)}",
+                     f"{s.get('true_negative', 0)}/{s.get('negative', 0)}",
                      f"{s['before_correct']}/{s['fields']}" if "before_correct" in s else "sin comparador",
                      f"{s.get('correct', 0)}/{s['fields']}") for key, s in summaries.items())), ""]
     failures = []
@@ -175,6 +182,14 @@ def evaluations(report, external):
                              ", ".join(f["field"] for f in outcome["fields"] if not f["passed"]) or "Presencia/unicidad"))
     if failures:
         lines += [table(("Control", "Candidato", "Página", "Estado", "Campo discrepante"), failures), ""]
+        for row in filter(is_regression,report["checks"]):
+            if row["status"]=="FAIL":
+                actual = row["actual"]
+                differences = [(f["field"],review_field(f["field"],f["expected"]),review_field(f["field"],f["actual"]))
+                                   for f in actual["after"]["fields"] if not f["passed"]]
+                if differences:
+                    lines += [f"### {row['id']} · {cell(actual['name'])}", "",
+                              table(("Campo","Esperado","Obtenido"),differences),""]
     return lines
 
 
@@ -226,6 +241,23 @@ def markdown(report, *, external=False):
     lines += ["", f"Auditoría en {report['performance']['seconds']} s · pico de memoria "
                f"{report['performance']['peak_bytes']} bytes · base de {report['performance']['database_bytes']} bytes.", ""]
     lines += critical_table(report) + evaluations(report, external) + limitations(report)
+    if report["phase"]=="01C2B":
+        if measured := get(report,"B-CMP-001"):
+            lines += ["## Comparativa medida con 01C.2A", "",
+                      table(("Indicador","01C.2A","01C.2B","Variación"),
+                            ((key,measured["before"][key],measured["after"][key],difference)
+                             for key,difference in measured["delta"].items())), ""]
+            lines += ["Las 49 páginas históricas tenían cero caracteres nativos. Las 61 de la revisión incluyen otras "
+                      "12 con caracteres nativos escasos. El control B-CMP-002 registra ambos denominadores por manual.",""]
+        if transitions := get(report,"B-CMP-003"):
+            lines += ["## Resultado de las críticas originales", "",
+                      table(("Manual y página","Candidato","Código","Campo","Antes","Resultado","Recorte"),
+                            ((f"{row['source_id']} {row['physical']}",row["name"],row["code"],row["field"],
+                              short_value(row["previous_value"]),row["transition"],row["bbox"])
+                             for row in transitions["rows"])), ""]
+        if queue := report.get("manual_queue"):
+            lines += ["## Cola de revisión", "",
+                      f"{len(queue)} localizadores concretos. Los recortes renderizados se guardan en la carpeta local del informe.", ""]
     lines += ["## Git y conservación", "",
               table(("Control", "Estado", "Resultado"),
                     ((r["id"], r["status"], r["actual"]) for r in report["checks"]
@@ -246,18 +278,27 @@ def render(report, output_format):
     target = directory / report["run_id"]
     selected = ("json", "md", "html") if output_format == "all" else (output_format,)
     artifacts = {}
+    if report["phase"]=="01C2B":
+        target.mkdir(parents=True)
+        report["manual_queue"] = make_queue(report,target)
+        if report["manual_queue"]:
+            artifacts["COLA_REVISION_01C2B.json"] = json_text(report["manual_queue"],2)+"\n"
+        artifacts["PRUEBAS_01C2B.json"] = json_text({"runner":get(report,"TEST-001"),"muestras":report["regression"]},2)+"\n"
+        artifacts["RENDIMIENTO_01C2B.json"] = json_text({"auditoria_actual":report["performance"],
+            "consultas_actuales":get(report,"PER-001"),"trazas_extraccion_local":get(report,"B-CMP-004")},2)+"\n"
+        artifacts["COMPARATIVA_01C2A_01C2B.json"] = json_text(get(report,"B-CMP-001"),2)+"\n"
     if "json" in selected:
         artifacts["audit.json"] = json_text(report, 2) + "\n"
     if "md" in selected:
         artifacts["audit.md"] = markdown(report)
-        if report["phase"] == "01C2A":
-            artifacts["AUDIT_REVIEW_01C2A.md"] = markdown(report, external=True)
+        if report["phase"] in ("01C2A","01C2B"):
+            artifacts[f"AUDIT_REVIEW_{report['phase']}.md"] = markdown(report, external=True)
     if "html" in selected:
         template = (AUDITOR / "templates/panel.html").read_text(encoding="utf-8")
         # Los datos locales pueden contener HTML. El documento los trata como texto.
         data = json_text(report).replace("&", "\\u0026").replace("<", "\\u003c").replace(">", "\\u003e")
         artifacts["audit.html"] = template.replace("<!--AUDIT_DATA-->", data)
-    target.mkdir(parents=True)
+    target.mkdir(parents=True,exist_ok=True)
     for name, content in artifacts.items():
         path = target / name
         temporary = path.with_suffix(path.suffix + ".tmp")

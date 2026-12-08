@@ -1,6 +1,15 @@
 {
   "version": "1.0.0",
   "repository": "https://github.com/aliciaszdev/noctari.git",
+  "01c2b": {
+    "version": "1.1.0",
+    "auditor_parent": "49631d48b5f69722731767f11021d1fecfbc6f13",
+    "parent_revision": "be658a5ad6f945cb9a27a81180161691b6ff10101f06819f013088230d5abac8",
+    "reference": {"file":"phase01c2b_holdout_v1.json","sha256":"f1578da3890a995f990ebdf0160169ec00fddb64887fa68966c9f780a8097915","cases":93},
+    "documented": {"file":"phase01c2b_documented_v1.json","sha256":"2079c2a964483b38e8368ed26bad3de3958f8eeffd1b36ab7fddf3cadf6aecd8","cases":2},
+    "progression": {"file":"phase01c2b_progression_v1.json","sha256":"8f2cfa871ae964077905e0509927ae777ab21fbb4405e229e614e76563acdc2c"},
+    "page_review": {"file":"phase01c2b_page_review_v1.json","sha256":"4a19dfef98e9a4d2b91b16a8589a7fa253700181cc08344c7e41c7a2e2554c79"}
+  },
   "branches": {
     "develop": "31fbc89",
     "restore/pre-fase-01b": "886f094",
@@ -27,6 +36,10 @@
     "01C2A": {
       "schema": 6, "baseline": "antes-fase-01c2a.sqlite",
       "baseline_sha": "701e67e4075dc89bbc579002a610ccb72cc8756f6ea29d41bcb1433abd97dd18"
+    },
+    "01C2B": {
+      "schema": 6, "baseline": "antes-fase-01c2b.sqlite",
+      "baseline_sha": "10722f8fcd54252dc368b94de962d4f02c80840010e95955693b42b251488ae1"
     }
   },
   "references": {

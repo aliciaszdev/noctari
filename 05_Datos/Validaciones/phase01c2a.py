@@ -168,21 +168,23 @@ def copy_review(db,work_path,revision,baseline_sha,versions,metrics,candidates,l
         db.execute("""INSERT INTO pdf_review_field
              SELECT ?,f.candidate_id,f.path,f.sequence,f.page_id,f.ordinal,f.value,f.state,f.method,f.confidence
              FROM work.pdf_field f JOIN pdf_review_candidate c ON c.revision_id=? AND c.id=f.candidate_id""",(revision,revision))
-        column_keys = {r["id"]:json.loads(r["fields"]).get("column_keys",[]) for r,_ in candidates}
+        table_fields = {r["id"]:json.loads(r["fields"]) for r,_ in candidates if r["category"]=="table"}
         def copy_cells():
             for t in db.execute("""SELECT t.* FROM work.pdf_table_cell t
                 JOIN pdf_review_candidate c ON c.revision_id=? AND c.id=t.candidate_id""",(revision,)):
-                keys = column_keys[t["candidate_id"]]
+                fields = table_fields[t["candidate_id"]]
+                keys = fields.get("column_keys",[])
                 key = keys[t["column_no"]] if t["column_no"]<len(keys) else None
                 status = cell_status(t["raw"],json.loads(t["value"]) if t["value"] is not None else None,
-                                     t["row_span"],t["column_span"],key)
+                                     t["row_span"],t["column_span"],key,header=t["row_no"]<fields.get("header_rows",0))
                 yield (revision,*tuple(t),status)
         db.executemany("INSERT INTO pdf_review_cell VALUES(?,?,?,?,?,?,?,?,?,?,?)",copy_cells())
         db.executemany("""INSERT OR IGNORE INTO pdf_review_issue
               (revision_id,id,candidate_id,page_id,ordinal,code,severity,explanation,field,value)
               VALUES(?,?,?,?,?,?,?,?,?,?)""",(
             (revision,digest([r["digest"],r["physical"],r["category"],r["name"],f.code,f.field,f.ordinal,f.value]),
-             r["id"],f.page_id or r["page_id"],f.ordinal or r["ordinal"],f.code,f.severity,f.explanation,f.field,compact(f.value))
+             r["id"],f.page_id if f.page_id is not None else r["page_id"],
+             f.ordinal if f.ordinal is not None else r["ordinal"],f.code,f.severity,f.explanation,f.field,compact(f.value))
             for r,findings in candidates for f in findings
         ))
         broken_evidence = db.execute("""SELECT 1 FROM pdf_review_field f

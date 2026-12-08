@@ -8,7 +8,7 @@ from manual_review import grouped_words
 from pdf_extractors import FORMULA, make
 from pdf_layout import box
 
-VERSION = "1.1"
+VERSION = "1.2"
 
 
 @dataclass(frozen=True, slots=True)
@@ -20,6 +20,7 @@ class TableSpec:
     columns: tuple
     header_included: bool = True
     continuation: bool = False
+    heading_ordinal: int | None = None
 
 
 # Tables with no usable vector lines, pinned to the audited edition elsewhere.
@@ -28,12 +29,6 @@ TABLES = {
     ("phb",49): (
         TableSpec("progression","Progresión de bárbaro",(54,57,285,476),(54,84,127,204,242,285),
                   ("level","proficiency","feature","rages","rage_damage")),
-    ),
-    ("phb",129): (
-        TableSpec("personality","Personalidad",(301,37,537,250),(304,326,537),("roll","entry")),
-        TableSpec("ideal","Ideales",(301,253,537,433),(304,326,537),("roll","entry")),
-        TableSpec("bond","Vínculos",(301,434,537,573),(304,326,537),("roll","entry")),
-        TableSpec("flaw","Defectos",(301,575,537,730),(304,326,537),("roll","entry")),
     ),
     ("phb",147): (
         TableSpec("armor","Armaduras",(52,433,529,687),(52,171,215,356,406,473,529),
@@ -67,6 +62,50 @@ TABLES = {
         TableSpec("treasure","Creador o destinatario",(307,50,536,450),(307,334,536),("roll","entry"),continuation=True),
     ),
 }
+
+BACKGROUND_TABLE_HEADERS = {
+    "rasgo de personalidad":("personality","Personalidad"), "ideal":("ideal","Ideales"),
+    "vinculo":("bond","Vínculos"), "defecto":("flaw","Defectos"),
+    "oficio del gremio":("specialty","Oficio del gremio"), "especialidad":("specialty","Especialidad"),
+    "estafa":("specialty","Estafa"), "tipo de actuacion":("specialty","Tipo de actuación"),
+}
+
+
+def background_tables(blocks, width):
+    headers = [b for b in blocks if normalized(b.text) in BACKGROUND_TABLE_HEADERS and b.region>=0]
+    for label in headers:
+        region = [b for b in blocks if b.region==label.region]
+        die = next((b for b in region if 9<label.x-b.x<34 and abs(b.y-label.y)<4 and
+                    re.fullmatch(r"d(?:[468]|[1lI][0oO]|20)",b.text.strip(),re.I)),None)
+        if die is None:
+            left = label.x-22
+        else:
+            left = die.x-4
+        side = [b.x-30 for b in headers if b.region==label.region and b.x-label.x>70 and abs(b.y-label.y)<4]
+        right = min(side,default=min(width-24,max(b.box[2] for b in region)+4))
+        following = [b.y for b in headers if b.region==label.region and abs(b.x-label.x)<14 and b.y>label.y+9]
+        limit = min(following,default=float("inf"))
+        start = label.y
+        roll_rows = [b for b in region if start+5<b.y<limit and left<=b.x<label.x-3 and
+                     re.fullmatch(r"(?:[1-9]|1\d|20)(?:[–-](?:[1-9]|1\d|20))?",b.text.strip())]
+        rolls = []
+        for value in sorted(roll_rows,key=lambda b:b.y):
+            number = int(re.match(r"\d+",value.text.strip())[0])
+            if rolls and number<=rolls[-1][0]:
+                break
+            rolls.append((number,value))
+        if len(rolls)<3:
+            continue
+        tail = rolls[-1][1]
+        end = tail.box[3]+3
+        for line in sorted(region,key=lambda b:b.y):
+            if (left<=line.x<right and tail.y+3<line.y<limit and
+                    label.x-4<=line.x and end-4<=line.y<=end+9 and line.size<=label.size+1):
+                end = line.box[3]+2
+        category, title = BACKGROUND_TABLE_HEADERS[normalized(label.text)]
+        split = label.x-3
+        yield TableSpec(category,title,(left,start-2,right,end),(left,split,right),("roll","entry"),
+                        heading_ordinal=label.ordinal)
 
 
 def value(raw):
@@ -134,6 +173,24 @@ def row_groups(rows):
     return result
 
 
+def roll_groups(rows, spec, visual):
+    """Une las bandas de una entrada entre dos números de tirada leídos."""
+    result = []
+    in_body = False
+    for row in rows:
+        words = [word for cell in row for word in cell]
+        y0,y1 = min(w[1] for w in words),max(w[3] for w in words)
+        observed = row_text(row)[0]
+        reconstructed = visual((spec.edges[0],y0,spec.edges[1],y1)) if visual and not observed else None
+        start = bool(re.fullmatch(r"\d+(?:\s*[-–—]\s*\d+)?",observed or reconstructed or ""))
+        if in_body and not start and not observed:
+            result[-1] = [left+right for left,right in zip(result[-1],row)]
+        else:
+            result.append(row)
+        in_body = in_body or start
+    return result
+
+
 def progression_rows(rows,first_reader=None):
     anchors = []
     for pos,row in enumerate(rows):
@@ -170,23 +227,33 @@ def nearest(blocks,y,x):
     return min(blocks,key=lambda b:(abs(b.y-y),abs(b.x-x)))
 
 
-def tables(page,blocks,sid,*,edition_verified,ocr_cell=None):
+def tables(page,blocks,sid,*,edition_verified,ocr_cell=None,visual_cell=None):
     page_id = blocks[0].page_id if blocks else None
     if page_id is None:
         return
-    for spec in TABLES.get((sid,page.number+1),()) if edition_verified else ():
+    specs = list(TABLES.get((sid,page.number+1),())) if edition_verified else []
+    if edition_verified and sid=="phb" and 128<=page.number+1<=143:
+        specs.extend(background_tables(blocks,page.rect.width))
+    for spec in specs:
         lines = list(cell_words(page,spec))
-        first_reader = (lambda y: ocr_cell(page,(spec.edges[0],y-3,spec.edges[1],y+12))) if ocr_cell else None
+        def read(rect):
+            visual = visual_cell(page,rect) if visual_cell else None
+            if visual:
+                return visual,"visual_transcription"
+            return (ocr_cell(page,rect),"ocr") if ocr_cell else (None,None)
+        first_reader = lambda y: read((spec.edges[0],y-3,spec.edges[1],y+12))[0]
         if spec.category=="progression" and len(spec.columns)>2:
             grid,levels,repaired = progression_rows(lines,first_reader=first_reader)
         elif spec.category=="progression":
             # A feature aligned to a line defines a row, even if its number is missing.
             grid,levels,repaired = lines,[],None
+        elif spec.columns[0]=="roll":
+            grid,levels,repaired = roll_groups(lines,spec,(lambda rect: visual_cell(page,rect)) if visual_cell else None),[],None
         else:
             grid,levels,repaired = row_groups(lines),[],None
         if len(grid)<2:
             continue
-        anchor = nearest(blocks,spec.rect[1],spec.rect[0])
+        anchor = next((b for b in blocks if b.ordinal==spec.heading_ordinal),None) or nearest(blocks,spec.rect[1],spec.rect[0])
         table = make("table",[anchor],"component")
         table.name = spec.title
         table.add("name",spec.title,[anchor],"structured")
@@ -195,14 +262,18 @@ def tables(page,blocks,sid,*,edition_verified,ocr_cell=None):
         table.add("column_count",len(spec.columns),[anchor],"structured")
         table.add("table_bounds",spec.rect,[anchor],"structured")
         table.add("column_limits",spec.edges,[anchor],"structured")
-        table.add("method","edition_geometry",[anchor],"structured")
+        table.add("method","roll_header_geometry" if spec.category in ("personality","ideal","bond","flaw","specialty")
+                  else "edition_geometry",[anchor],"structured")
         table.add("row_count",len(grid),[anchor],"structured")
         table.add("first_row_role","header" if spec.header_included else "body",[anchor],"structured")
+        header_rows = len(grid)-len(levels) if levels else int(spec.header_included)
+        table.add("header_rows",header_rows,[anchor],"structured")
         table.flags.append("table_requires_cell_review")
         table.context["table_key"] = spec.category
         if spec.continuation:
             table.context["continuation"] = True
         anchor_rows = []
+        readings = []
         for ordinal,row in enumerate(grid):
             for col,words in enumerate(row):
                 raw = row_text([words])[0]
@@ -217,14 +288,18 @@ def tables(page,blocks,sid,*,edition_verified,ocr_cell=None):
                 if repaired is not None and col==0 and ordinal==len(grid)-len(levels):
                     rect = box((spec.edges[0],repaired-3,spec.edges[1],repaired+12))
                     structured = levels[0]
-                elif ocr_cell and raw is None and (levels and ordinal>=len(grid)-len(levels)
-                                                       or spec.category=="progression" and spec.columns[col]=="level" and ordinal>=2):
-                    recovered = ocr_cell(page,rect)
+                    readings.append({"row":ordinal,"column":col,"value":structured,"method":read(rect)[1],"bbox":rect})
+                elif raw is None and (spec.columns[col]=="roll" and ordinal>=header_rows
+                                      or levels and ordinal>=len(grid)-len(levels)
+                                      or spec.category=="progression" and spec.columns[col]=="level" and ordinal>=2):
+                    recovered,method = read(rect)
                     if recovered:
-                        if re.fullmatch(r"\d{1,2}",recovered) and spec.columns[col]!="feature":
+                        if re.fullmatch(r"[+-]?\d{1,2}",recovered) and spec.columns[col]!="feature":
                             structured = int(recovered)
                         elif recovered in ("-","–","—","―"):
                             structured = {"mode":"not_applicable"}
+                        if structured is not None:
+                            readings.append({"row":ordinal,"column":col,"value":structured,"method":method,"bbox":rect})
                 table.cells.append((ordinal,col,1,1,page_id,rect,raw,structured))
             anchor_rows.append(nearest(blocks,min(w[1] for c in row for w in c),spec.rect[0]))
         if levels:
@@ -233,11 +308,8 @@ def tables(page,blocks,sid,*,edition_verified,ocr_cell=None):
             if missing:
                 table.flags.append("progression_level_missing")
                 table.add("levels_pending",missing,[anchor],"pending")
-        if repaired is not None:
-            row = len(grid)-len(levels)
-            table.add("reconstructed_cells",[{"row":row,"column":0,"value":1,
-                      "reason":"Número recuperado por OCR de la celda vacía y validado contra la secuencia."}],
-                      [anchor_rows[row]],"reconstructed")
+        if readings:
+            table.add("reconstructed_cells",readings,[anchor_rows[r["row"]] for r in readings],"reconstructed")
         table.add("observed_row_labels",[row_text(row)[0] for row in grid],anchor_rows,"found")
         yield table
         if spec.category not in ("weapon","armor","equipment","tool"):

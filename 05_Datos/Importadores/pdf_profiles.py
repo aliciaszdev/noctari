@@ -3,7 +3,7 @@ import re
 
 from common import normalized
 from manual_review import CLASS_NAMES, CLASS_PAGES, RACE_CHAPTER, SUBRACES, BG
-from pdf_extractors import BG_LABEL, GENERAL, RULE_TERMS, adjoining, content, heading, make, span_body
+from pdf_extractors import BG_LABEL, GENERAL, RULE_TERMS, adjoining, content, heading, make, patch_value, span_body
 from pdf_layout import paragraphs
 
 FEAT_RANGES = {"phb":(167,172),"tce":(80,83),"xge":(74,76)}
@@ -93,6 +93,26 @@ def fields_by_label(item,body,dictionary):
                      "reconstructed" if len(blocks)>1 else "extracted")
 
 
+def feat_prerequisite(item, body):
+    for i, block in enumerate(body):
+        lead, separator, text = block.text.partition(":")
+        if not separator or normalized(lead) not in ("prerrequisito","prerrequisitos","requisito","requisitos"):
+            continue
+        parts = [block]
+        for following in body[i+1:]:
+            last = parts[-1]
+            lateral = following.x-block.x
+            same_face = following.font==block.font and abs(following.size-block.size)<.6
+            if (following.physical!=block.physical or following.region!=block.region or following.kind=="list" or
+                not same_face or not -1<=lateral<=22 or not 0<following.y-last.y<=block.size*1.65 or
+                parts[-1].text.rstrip().endswith((".","?","!"))):
+                break
+            parts.append(following)
+        item.add("prerequisite"," ".join([text.strip(),*(line.text for line in parts[1:])]),parts,"structured")
+        return [line for line in body if line not in parts]
+    return body
+
+
 def backgrounds(rows,sid):
     anchors = background_anchors(rows,sid)
     for position,(i,b) in enumerate(anchors):
@@ -141,20 +161,28 @@ def options(rows,sid,chapters):
             yield i,item
             continue
         nearest = min((a[0] for a in anchors[pos+1:] if a[0] not in consumed and a[1].physical<=b.physical+1),default=len(rows))
-        body,uncertain = span_body(rows,i+len(name_blocks),nearest,100)
+        trusted = set()
+        if category in ("race","subrace"):
+            section = rows[i+len(name_blocks):nearest]
+            if any(row.physical==b.physical and normalized(row.text).startswith("atributos de") for row in section):
+                for row in section:
+                    if (row.physical==b.physical and row.region==b.region+1 and not heading(row) and
+                            re.match(r"^[A-ZÁÉÍÓÚÑ][^.]{3,48}\.\s",row.text)):
+                        trusted.add((b.physical,row.physical,row.region))
+                        break
+        nested = ("atributos de",) if category in ("race","subrace") else ()
+        body,uncertain = span_body(rows,i+len(name_blocks),nearest,100,trusted_edges=trusted,nested_headings=nested)
         if uncertain or category in ("class","race","subclass"):
             item.flags.append("section_may_continue")
         if category=="feat":
-            fields_by_label(item,body,{"prerrequisito":"prerequisite","requisito":"prerequisite","requisitos":"prerequisite"})
-            prereq = item.evidence.get("prerequisite",((),None))[0]
-            body = [line for line in body if line not in prereq]
+            body = feat_prerequisite(item,body)
             benefit_blocks = [line for line in body if line.kind=="list"]
             if benefit_blocks:
                 benefit_offset = body.index(benefit_blocks[0])
                 benefits = body[benefit_offset:]
                 item.add("benefits",paragraphs(benefits),benefits,"reconstructed")
             elif body and any(cue in normalized(" ".join(line.text for line in body))
-                              for cue in ("puedes","obtienes","aumenta","tienes")):
+                              for cue in ("puedes","obtienes","aumenta","tienes","cuando","ganas","aprendes")):
                 item.add("benefits",paragraphs(body),body,"reconstructed")
         elif category in ("race","subrace"):
             fields_by_label(item,body,RACE_FIELD)
@@ -167,6 +195,12 @@ def options(rows,sid,chapters):
         if category=="rule_section" and owner:
             item.context["owner"] = owner
         content(item,body)
+        if category in ("race","subrace") and "paragraphs" in item.fields:
+            current = item.fields["paragraphs"]
+            repaired = [re.sub(r"\b(?:[rIlJ]\s+)?[rnIlJ]n?fraoscuridad\b","Infraoscuridad",paragraph,
+                               flags=re.I) for paragraph in current]
+            if repaired!=current:
+                patch_value(item,"paragraphs",repaired,"Separación de glifos del topónimo Infraoscuridad.")
         yield i,item
 
 
@@ -178,10 +212,11 @@ def lair(rows,anchors):
             continue
         owner = re.sub(r"^(?:la guarida de (?:un |una |el |la )?|la guarida del )","",name)
         matching = [c for c in anchors if c.anchor.physical in (b.physical,b.physical-1)
-                    and normalized(c.name)==owner]
+                    and (normalized(c.name)==owner or normalized(c.name).endswith(" "+owner))]
         item = make("lair",[b],"component")
         if len(matching)==1:
             item.context["owner_title"] = matching[0].name
+            item.add("documentary_owner",matching[0].name,[matching[0].anchor],"structured")
         else:
             item.flags.append("lair_owner_unconfirmed")
         body = []

@@ -184,6 +184,10 @@ def main(argv=None):
     pdf_audit = commands.add_parser("pdf-audit")
     pdf_audit.add_argument("--baseline",type=Path,default=DATA/"Backups/antes-fase-01c2a.sqlite")
     pdf_audit.add_argument("--no-cell-ocr",action="store_true")
+    pdf_correct = commands.add_parser("pdf-correct")
+    pdf_correct.add_argument("--baseline",type=Path,default=DATA/"Backups/antes-fase-01c2b.sqlite")
+    pdf_correct.add_argument("--manual",action="append")
+    pdf_correct.add_argument("--work-only",action="store_true")
     identity = commands.add_parser("identity")
     identity.add_argument("operation",choices=("preview","apply","revert"))
     identity.add_argument("--output",type=Path)
@@ -273,6 +277,10 @@ def main(argv=None):
         from phase01c2a import execute
         with closing(connect(path)) as db:
             result = execute(db,path,args.baseline,cell_ocr=not args.no_cell_ocr)
+    elif cmd=="pdf-correct":
+        from phase01c2b import MANUALS,execute
+        with closing(connect(path,readonly=args.work_only)) as db:
+            result = execute(db,path,args.baseline,selected=tuple(args.manual or MANUALS),work_only=args.work_only)
     elif cmd=="pdf-review":
         from pdf_stage import ocr_review, render_review, review
         with closing(connect(path,readonly=True)) as db:

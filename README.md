@@ -30,6 +30,7 @@ La adquisición requiere red. Con los originales en el almacén, la extracción,
 - [Extracción y revisión PDF](01_Documentacion/Arquitectura/EXTRACCION_PDF.md)
 - [Auditoría 01C.2](01_Documentacion/Auditorias/FASE_01C2_EXTRACTORES.md)
 - [Validación 01C.2A](01_Documentacion/Auditorias/FASE_01C2A_VALIDACION.md)
+- [Resolución documental 01C.2B](01_Documentacion/Auditorias/FASE_01C2B_RESOLUCION.md)
 - [Auditoría 01C.1](01_Documentacion/Auditorias/FASE_01C1_IDENTIDADES.md)
 - [Ampliación 01B](01_Documentacion/Auditorias/FASE_01B_AMPLIACION.md)
 - [Resultados de 0.1.0](01_Documentacion/Auditorias/FASE_01_RESULTADOS.md)

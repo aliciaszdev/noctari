@@ -42,7 +42,7 @@ def schema_change(old, new):
     }
 
 
-def row_differences(db, name, columns, *, unique=True, predicate=""):
+def row_differences(db, name, columns, *, unique=True, predicate="", current_filter=""):
     fields = ",".join(quote(field) for field in columns)
     if unique:
         selection = f"SELECT {fields} FROM {{database}}.{quote(name)} {predicate}"
@@ -50,6 +50,8 @@ def row_differences(db, name, columns, *, unique=True, predicate=""):
         selection = f"SELECT {fields},count(*) FROM {{database}}.{quote(name)} {predicate} GROUP BY {fields}"
     old = selection.format(database="baseline")
     live = selection.format(database="main")
+    if current_filter:
+        live = live.replace(f"main.{quote(name)} ", f"main.{quote(name)} {current_filter} ",1)
     return {
         key: db.execute(f"SELECT count(*) FROM ({left} EXCEPT {right})").fetchone()[0]
         for key, left, right in (("only_in_baseline", old, live), ("only_in_database", live, old))
@@ -65,7 +67,7 @@ def compare(ctx, kind):
             additions = [row["name"] for row in changes["added"]]
             prefixes = {"01B": ("source_review", "manual_inventory", "open5e_", "issue_resolution"),
                         "01C1": ("identity_", "canonical_"), "01C2": ("pdf_",),
-                        "01C2A": ("pdf_review_", "pdf_revision")}
+                        "01C2A": ("pdf_review_", "pdf_revision"), "01C2B": ()}
             unexpected = [name for name in additions if not name.startswith(prefixes[ctx.phase])]
             # 01B changed some definitions as part of the expansion. Enumerate rather than waive them.
             bad = bool(unexpected or changes["removed"] or changes["changed"])
@@ -87,8 +89,13 @@ def compare(ctx, kind):
                 differences[name] = {"missing_columns": columns}
                 continue
             predicate = "WHERE active" if ctx.phase == "01B" else ""
+            current_filter = ""
+            if ctx.phase=="01C2B" and (name=="pdf_revision" or name.startswith("pdf_review_")):
+                field = "id" if name=="pdf_revision" else "revision_id"
+                current_filter = f"WHERE {field} IN (SELECT id FROM baseline.pdf_revision)"
             differences[name] = row_differences(db, name, columns,
-                                                unique=any(c["pk"] for c in table["columns"]), predicate=predicate)
+                                                unique=any(c["pk"] for c in table["columns"]), predicate=predicate,
+                                                current_filter=current_filter)
         bad = any(row.get("missing_table") or row.get("missing_columns") or row["only_in_baseline"] or
                   (ctx.phase != "01B" and row["only_in_database"]) for row in differences.values())
         return Outcome("FAIL" if bad else "PASS", differences,

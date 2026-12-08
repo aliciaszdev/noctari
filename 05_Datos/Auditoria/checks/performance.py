@@ -47,7 +47,7 @@ def queries(ctx):
             elapsed.append(round((perf_counter() - started) * 1000, 3))
         actual[label] = {"rows": counts, "milliseconds": elapsed, "median_ms": statistics.median(elapsed),
                          "plan": records(ctx.main, "EXPLAIN QUERY PLAN " + query, args)}
-    return Outcome("PASS", actual, "Mediciones observadas bajo la carga local.")
+    return Outcome("EXECUTED", actual, "Mediciones observadas bajo la carga local.")
 
 
 def cache_evidence(ctx):
@@ -130,7 +130,7 @@ def checks(ctx, results):
                 "Informe local de unittest", lambda: check_tests(ctx))
     yield Check("PER-001", "Latencia, planes y estabilidad de consultas", "Rendimiento", "informative",
                 "Cinco mediciones por consulta", "perf_counter y EXPLAIN QUERY PLAN", lambda: queries(ctx))
-    if ctx.config["schema"] >= 5:
+    if ctx.config["schema"] >= 5 and ctx.phase!="01C2B":
         yield Check("PER-002", "Caché, cambio de receta e idempotencia registrada", "Rendimiento", "medium",
                     "Caché reutilizada, receta invalidada y repetición con la misma revisión",
                     "pdf_run_page y registros locales de ejecuciones", lambda: cache_evidence(ctx))

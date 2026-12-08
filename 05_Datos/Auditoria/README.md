@@ -7,14 +7,14 @@ Ejecuta controles de auditoría independientes sobre las bases locales de Noctar
 Ejecutar desde la raíz del repositorio. La opción de pruebas requiere el entorno de Noctari con sus dependencias instaladas.
 
 ```powershell
-& .venv/Scripts/python.exe -X utf8 05_Datos/Auditoria/audit.py --phase 01C2A --mode full --run-tests
+& .venv/Scripts/python.exe -X utf8 05_Datos/Auditoria/audit.py --phase 01C2B --mode full --run-tests
 ```
 
-La suite usa la base activa, el respaldo `antes-fase-01c2a.sqlite` y la revisión más reciente. Consulta las referencias de ramas en GitHub. Con `--offline`, el control remoto queda en `SKIPPED`. Sin `--run-tests`, se adjunta el informe local de pruebas disponible y se informa si carece de vínculo con el commit.
+La suite usa la base activa, el respaldo `antes-fase-01c2b.sqlite` y la última revisión de 01C.2B. Consulta las referencias de ramas en GitHub. Con `--offline`, el control remoto queda en `SKIPPED`. Sin `--run-tests`, se adjunta el informe local de pruebas disponible y se informa si carece de vínculo con el commit.
 
 | Opción | Uso |
 |---|---|
-| `--phase 01C2A` o `--suite AUD-01C2A` | Selecciona la suite. Admite también `01`, `01B`, `01C1` y `01C2`. |
+| `--phase 01C2B` o `--suite AUD-01C2B` | Selecciona la suite. Admite también `01`, `01B`, `01C1`, `01C2` y `01C2A`. |
 | `--db ruta` y `--baseline ruta` | Selecciona SQLite y su copia anterior. Las suites históricas usan por defecto sus copias de cierre y el comparador de la fase correspondiente. |
 | `--revision latest` | Admite también el identificador completo o un prefijo unívoco en 01C.2A. |
 | `--manual phb --category spell` | Acota las consultas documentales de 01C.2 y 01C.2A. Integridad, esquema, catálogo, Git e inventario de revisiones mantienen alcance global. El filtro por categoría conserva la cobertura física del manual. |
@@ -36,6 +36,7 @@ Cada ejecución crea un directorio con fecha UTC en `05_Datos/Auditoria/reports/
 - `audit.json` conserva las sentencias de consulta, todas las filas, los valores y los localizadores. Es material local.
 - `audit.md` resume el dictamen, la ejecución comparable anterior, las discrepancias y las limitaciones.
 - `AUDIT_REVIEW_01C2A.md` conserva los recuentos, los casos y una fila por resultado SQL. Las cadenas documentales extensas se sustituyen por indicadores de longitud o recuento. Los valores breves de diagnóstico y los localizadores se conservan para el cotejo. El propietario decide si comparte el archivo.
+- 01C.2B genera `AUDIT_REVIEW_01C2B.md`, la comparativa con 01C.2A, el informe de pruebas, el de rendimiento y la cola con recortes locales cuando hacen falta. PyMuPDF permite renderizar los recortes. Las referencias nuevas y sus huellas se detallan en [v1.json](baselines/v1.json).
 
 | Código | Significado |
 |---:|---|
@@ -44,7 +45,7 @@ Cada ejecución crea un directorio con fecha UTC en `05_Datos/Auditoria/reports/
 | 3 | Pendiente de comprobaciones manuales, controles omitidos o alcance parcial. |
 | 4 | Error al leer insumos, preparar la auditoría o escribir informes. |
 
-Los estados de control son `PASS`, `FAIL`, `WARNING`, `SKIPPED` y `MANUAL_REVIEW`. En una consulta descriptiva, `PASS` acredita que se ejecutó y que sus filas quedaron registradas. Una auditoría nunca aprueba una fase. Los dictámenes y los estados de preparación documental tienen propósitos distintos.
+Los estados de calidad son `PASS`, `FAIL`, `WARNING`, `SKIPPED` y `MANUAL_REVIEW`. `EXECUTED` cuenta consultas descriptivas y `SUPERSEDED` conserva el resultado de una expectativa histórica con reemplazo documentado. La aprobación corresponde al propietario.
 
 ## Referencias y extensión
 

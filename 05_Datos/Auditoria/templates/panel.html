@@ -137,6 +137,10 @@
     <div class="section-head"><h2 id="tests-title">Regresión, pruebas y rendimiento</h2></div>
     <div id="regression"></div><div id="performance" class="sub"></div>
   </section>
+  <section id="cotejo" aria-labelledby="review-title" hidden>
+    <div class="section-head"><h2 id="review-title">Cola de revisión visual</h2></div>
+    <div id="review-queue"></div>
+  </section>
   <section id="controles" aria-labelledby="checks-title">
     <div class="section-head"><h2 id="checks-title">Comprobaciones</h2></div>
     <div class="filters">
@@ -160,7 +164,8 @@ const searchKey = value => String(value).normalize("NFD").replace(/\p{Diacritic}
 const showValue = value => value === null || value === undefined ? "Sin datos" : typeof value === "object" ? JSON.stringify(value, null, 2) : String(value);
 const readableSize = value => value == null ? "Sin medición" : number.format(Math.round(value / 104857.6) / 10) + " MiB";
 const severityNames = {critical: "crítica", high: "alta", medium: "media", low: "baja", informative: "informativa"};
-const labels = {PASS: "Superados", FAIL: "Fallidos", WARNING: "Avisos", SKIPPED: "Omitidos", MANUAL_REVIEW: "Revisión manual"};
+const labels = {PASS: "Superados", FAIL: "Fallidos", WARNING: "Avisos", SKIPPED: "Omitidos", MANUAL_REVIEW: "Revisión manual",
+  EXECUTED: "Descriptivos ejecutados", SUPERSEDED: "Referencias sustituidas"};
 const categories = {creature: "Criatura", spell: "Conjuro", feat: "Dote", background: "Trasfondo", magic_item: "Objeto mágico",
   equipment: "Equipo", table: "Tabla", weapon: "Arma", armor: "Armadura", tool: "Herramienta"};
 
@@ -270,9 +275,11 @@ element("issue-book").addEventListener("change", redrawIssues);
 redrawIssues();
 table(element("blocked"), ["Candidato", "Página física", "Categoría", "ID"],
   (summary?.blocked ?? []).map(row => [row.name, pageLink(row), categories[row.category] ?? row.category, row.id]), "Sin candidatos bloqueados en los resultados disponibles.");
-table(element("books"), ["Manual", "Páginas", "Sin procesar", "Candidatos", "Páginas con cotejo pendiente"],
+const pageReview = data("DOC-002") ?? [];
+table(element("books"), ["Manual", "Páginas", "Sin procesar", "Candidatos", "Cotejadas / señaladas"],
   Object.entries(coverage ?? {}).map(([manual, row]) => [manual.toUpperCase(), row.read_pages + "/" + row.expected_pages, row.missing.length,
-    row.candidates, (row.classification.illustration_or_scan_pending ?? 0) + (row.classification.vector_or_sparse_pending ?? 0)]), "El control de cobertura no devolvió datos.");
+    row.candidates, pageReview.filter(page => page.source_id === manual && page.visual_status).length + "/" +
+      ((row.classification.illustration_or_scan_pending ?? 0) + (row.classification.vector_or_sparse_pending ?? 0))]), "El control de cobertura no devolvió datos.");
 table(element("categories"), ["Categoría", "Candidatos"], Object.entries(summary?.categories ?? {})
   .sort((a, b) => b[1] - a[1]).map(([key, value]) => [categories[key] ?? key, value]), "Sin recuentos por categoría.");
 table(element("phases"), ["Suite", "Último dictamen completo"],
@@ -284,13 +291,27 @@ if (report.previous) {
   table(element("previous"), ["Auditoría anterior", "Dictamen", "Cambios de estado", "Duración anterior"],
     [[report.previous.run_id, report.previous.dictamen, report.previous.changes.length, report.previous.performance.seconds + " s"]]);
 }
-table(element("regression"), ["Muestra", "Detectados", "Falsos positivos", "Campos correctos antes", "Campos correctos ahora"],
-  Object.entries(report.regression).map(([key, row]) => [key, (row.found ?? 0) + "/" + (row.positive ?? 0), (row.false_positive ?? 0) + "/" + (row.negative ?? 0),
+table(element("regression"), ["Muestra", "VP / positivos", "FN / positivos", "FP / negativos", "VN / negativos",
+  "Campos correctos antes", "Campos correctos ahora"],
+  Object.entries(report.regression).map(([key, row]) => [key, (row.true_positive ?? row.found ?? 0) + "/" + (row.positive ?? 0),
+    (row.false_negative ?? 0) + "/" + (row.positive ?? 0), (row.false_positive ?? 0) + "/" + (row.negative ?? 0),
+    (row.true_negative ?? 0) + "/" + (row.negative ?? 0),
     row.before_correct === undefined ? "—" : row.before_correct + "/" + row.fields, row.correct + "/" + row.fields]), "Sin casos de regresión ejecutados.");
 const tests = data("TEST-001");
 facts("performance", [["Pruebas", tests ? tests.passed + "/" + tests.total + " superadas" : "Sin registro"],
   ["Duración", number.format(report.performance.seconds) + " s"],
   ["Pico de memoria", readableSize(report.performance.peak_bytes)], ["Base SQLite", readableSize(report.performance.database_bytes)]]);
+if (report.manual_queue?.length) {
+  element("cotejo").hidden = false;
+  table(element("review-queue"), ["Caso", "Página", "Región", "Recorte local"], report.manual_queue.map(row => {
+    let evidence = row.render_status;
+    if (/^recortes\/[\w-]+\.png$/.test(row.crop ?? "")) {
+      evidence = node("a", "Ver recorte");
+      evidence.href = row.crop;
+    }
+    return [row.name, pageLink(row), Array.isArray(row.field) ? row.field.join(", ") : row.field, evidence];
+  }));
+}
 
 options("check-status", Object.keys(labels), labels);
 options("check-severity", Object.keys(severityNames), severityNames);

@@ -54,20 +54,21 @@ LABELS_01C2A = (
 
 
 def checks(ctx):
-    path = DATA / "Validaciones" / f"AUDITORIA_{ctx.phase}.sql"
+    phase = "01C2A" if ctx.phase == "01C2B" else ctx.phase
+    path = DATA / "Validaciones" / f"AUDITORIA_{phase}.sql"
     sql = list(statements(path.read_text(encoding="utf-8-sig")))
-    if ctx.phase == "01C2A" and len(sql) != len(LABELS_01C2A):
+    if phase == "01C2A" and len(sql) != len(LABELS_01C2A):
         raise ValueError("El inventario SQL de AUD-01C2A debe contener 24 sentencias.")
     for number, statement in enumerate(sql, 1):
         expected = None
-        if statement == "PRAGMA integrity_check;" or (ctx.phase == "01C2A" and number == 23):
+        if statement == "PRAGMA integrity_check;" or (phase == "01C2A" and number == 23):
             expected = [["ok"]]
         elif (statement == "PRAGMA foreign_key_check;" or
-              ctx.phase == "01C2A" and number in (9, 17, 20, 21) or
+              phase == "01C2A" and number in (9, 17, 20, 21) or
               ctx.phase == "01C2" and "NOT EXISTS(SELECT 1 FROM canonical_entity" in statement or
               ctx.phase == "01C1" and "ON b.historical_id=a.canonical_id" in statement):
             expected = []
-        name = LABELS_01C2A[number - 1] if ctx.phase == "01C2A" else f"Consulta histórica {number:02}"
+        name = LABELS_01C2A[number - 1] if phase == "01C2A" else f"Consulta histórica {number:02}"
 
         def evaluate(query=statement, target=expected):
             if ctx.sql is None:
@@ -76,7 +77,7 @@ def checks(ctx):
             data["row_count"] = len(data["rows"])
             data["sql"] = query
             if target is None:
-                return Outcome("PASS", data, "Consulta descriptiva. El estado acredita su ejecución.")
+                return Outcome("EXECUTED", data, "Consulta descriptiva ejecutada.")
             outcome = expect(data["rows"], target)
             return Outcome(outcome.status, data, outcome.explanation)
 

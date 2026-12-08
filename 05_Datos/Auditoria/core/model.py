@@ -10,7 +10,7 @@ from time import perf_counter
 AUDITOR = Path(__file__).resolve().parents[1]
 DATA = AUDITOR.parent
 ROOT = DATA.parent
-STATES = ("PASS", "FAIL", "WARNING", "SKIPPED", "MANUAL_REVIEW")
+STATES = ("PASS", "FAIL", "WARNING", "SKIPPED", "MANUAL_REVIEW", "EXECUTED", "SUPERSEDED")
 SEVERITIES = ("critical", "high", "medium", "low", "informative")
 
 

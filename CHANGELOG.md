@@ -2,6 +2,11 @@
 
 Repositorio oficial [aliciaszdev/noctari](https://github.com/aliciaszdev/noctari).
 
+## Fase 01C.2B · 2026-12-08 · desarrollo
+
+- Resolución de 24 críticas documentales, clasificación de las 67 celdas históricas pendientes y recuperación de progresiones. Se conserva una contradicción impresa con bloqueo.
+- Auditor 1.1 con resultados descriptivos separados, muestra de 73 positivos y 20 negativos, comparativa por revisión y cola de recortes locales.
+
 ## Noctari Auditor 1.0.0 · 2026-12-08 · desarrollo
 
 - Suites de solo lectura para 01, 01B, 01C.1, 01C.2 y 01C.2A. Ejecución reproducible de las 24 consultas de 01C.2A y evaluación de referencias congeladas.

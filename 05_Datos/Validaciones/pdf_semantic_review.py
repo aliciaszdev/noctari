@@ -9,7 +9,7 @@ from manual_review import ABILITIES
 from pdf_extractors import ability_labels
 from pdf_text_review import semantic_mentions
 
-VERSION = "1.0"
+VERSION = "1.1"
 BODY_CATEGORIES = {"spell","feat","background","magic_item"}
 REQUIRED = {
     "spell":("level","school","casting_time","range","components","duration","paragraphs"),
@@ -74,7 +74,11 @@ def semantic(category,fields,flags=()):
         for action in fields.get(key,[]) or []:
             text = action.get("text","")
             label = action.get("name","")
-            if key=="special_abilities" and re.search(r"\b(?:ataque con arma|ataque m[uú]ltiple|a impactar)\b",label+" "+text,re.I):
+            attack_opening = re.match(r"^\s*ataque (?:con|de) (?:arma|conjuro)\b[^.]{0,125}"
+                                      r"(?:(?:[+\-−]\d+)\s+a impactar|alcance|distancia)",text,re.I)
+            multiattack = normalized(label)=="ataque multiple" and bool(re.search(
+                r"\b(?:realiza|hace|efectúa)\s+(?:dos|tres|cuatro|varios|[2-9])\s+ataques\b",text,re.I))
+            if key=="special_abilities" and (attack_opening or multiattack):
                 yield Finding("action_in_passives","critical",key,label,"Una acción ofensiva se clasificó como rasgo pasivo.")
             if text.count("(")>text.count(")") or text.endswith((":",",","-","­")):
                 yield Finding("truncated_action","high",key,label,"La acción termina con una apertura o continuación sin resolver.")
@@ -112,7 +116,7 @@ def semantic(category,fields,flags=()):
                       "La gramática permite reconstruir el operando, pero su lectura sigue pendiente de cotejo.")
 
 
-def cell_status(raw,value,row_span,column_span,column_key=None):
+def cell_status(raw,value,row_span,column_span,column_key=None,header=False):
     if row_span>1 or column_span>1:
         return "merged"
     if raw is not None and (raw.strip() in ("–","—","―","-") or value=={"mode":"not_applicable"}):
@@ -120,7 +124,7 @@ def cell_status(raw,value,row_span,column_span,column_key=None):
     if raw is None:
         if value is not None:
             return "reconstructed" if value!={"mode":"not_applicable"} else "not_applicable"
-        return "pending_review" if column_key and column_key.startswith(("slot_","level","roll")) else "empty"
+        return "pending_review" if not header and column_key and column_key.startswith(("slot_","level","roll")) else "empty"
     if "\ufffd" in raw or not raw.strip():
         return "unreadable" if "\ufffd" in raw else "empty"
     return "observed" if value is not None else "pending_review"

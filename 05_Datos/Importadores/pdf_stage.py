@@ -262,10 +262,11 @@ def stage_item(db,run_id,document_key,version,resolver,item):
     ))
 
 
-def stage_range(db,run_id,document_id,book,document,metadata,selected,layout_key,*,cell_ocr=False):
+def stage_range(db,run_id,document_id,book,document,metadata,selected,layout_key,*,cell_ocr=False,
+                visual_cells=None,recipe_tag=None):
     if not selected:
         return {"cached":False,"candidates":0,"elapsed_ms":0,"extractor_ms":{}}
-    recipe = digest([VERSIONS,PILOT_QUALITY,layout_key,selected,cell_ocr])
+    recipe = digest([VERSIONS,PILOT_QUALITY,layout_key,selected,cell_ocr]+([recipe_tag] if recipe_tag else []))
     exists = db.execute("SELECT candidate_count FROM pdf_recipe WHERE document_id=? AND fingerprint=?",
                         (document_id,recipe)).fetchone()
     if exists:
@@ -280,6 +281,12 @@ def stage_range(db,run_id,document_id,book,document,metadata,selected,layout_key
     timings = Counter()
     verified = metadata["edition_verified"]
     ocr_pages = {}
+    visual_cells = visual_cells or {}
+    def visual_cell(page,rect):
+        x0,y0,x1,y1 = rect
+        matching = [r["text"] for r in visual_cells.get(page.number+1, ())
+                    if x0<=r["x"]<x1 and y0<=r["y"]<y1]
+        return matching[0] if len(matching)==1 else None
     def read_cell(page,rect):
         if page.number not in ocr_pages:
             try:
@@ -296,7 +303,7 @@ def stage_range(db,run_id,document_id,book,document,metadata,selected,layout_key
         grids = defaultdict(list)
         for physical,region in blocks.items():
             records = list(tables(document[physical-1],region,sid,edition_verified=verified,
-                                  ocr_cell=read_cell if cell_ocr else None))
+                                  ocr_cell=read_cell if cell_ocr else None,visual_cell=visual_cell))
             if sid in ("dmg","xge") and region and physical in (144,166):
                 records.extend(vector_table(document[physical-1],region))
             prepared_tables.extend(records)
@@ -333,24 +340,50 @@ def stage_range(db,run_id,document_id,book,document,metadata,selected,layout_key
         reserved = {(item.anchor.page_id,item.anchor.ordinal) for _,item in localized_spells+profiles}
         all_items.extend(item for _,item in ruled if (item.anchor.page_id,item.anchor.ordinal) not in reserved)
         all_items.extend(item for _,item in capture("lair",lair(rows,[item for _,item in profiles])))
-        random_owners = {}
+        bg_profiles = [profile for _,profile in background_profiles]
+        def precedes(first,last):
+            return (first.physical,first.ordinal)<(last.physical,last.ordinal)
+        markers = []
+        for line in rows:
+            if normalized(line.text).replace(" ","").startswith("caracteristicasrecomendadas"):
+                predecessors = [profile for profile in bg_profiles if precedes(profile.anchor,line)]
+                if predecessors:
+                    markers.append((line,predecessors[-1]))
         for table in prepared_tables:
             if table.category!="table":
                 continue
             table.context["owner_status"] = "pending"
-            x,y,*_ = table.fields.get("table_bounds",table.anchor.box)
-            if table.fields.get("table_type") in ("personality","ideal","bond","flaw"):
-                predecessors = [profile for _,profile in background_profiles
-                                if profile.anchor.physical==table.anchor.physical and profile.anchor.y<=y+4
-                                and profile.anchor.x<=x]
-                column_key = (table.anchor.physical,round(x/25))
-                if len(predecessors)==1:
-                    random_owners[column_key] = predecessors[0]
-                if owner := random_owners.get(column_key):
-                    table.context.update(owner_status="proposed",owner_title=owner.name,owner_category=owner.category,
-                                         owner_ordinal=owner.anchor.ordinal)
-                    table.add("documentary_owner",owner.name,[owner.anchor],"found")
-            elif table.fields.get("table_type") in ("equipment","weapon","armor","tool","treasure","feat_index"):
+            table_type = table.fields.get("table_type")
+            owner, signals = None, []
+            if table_type in ("personality","ideal","bond","flaw"):
+                nearest_markers = [(line,profile) for line,profile in markers if
+                                   table.anchor.physical-line.physical in (0,1,2) and precedes(line,table.anchor)]
+                if nearest_markers:
+                    marker,owner = nearest_markers[-1]
+                    signals = [marker]
+            elif table_type=="specialty":
+                predecessors = [profile for profile in bg_profiles if precedes(profile.anchor,table.anchor)]
+                if predecessors:
+                    owner = predecessors[-1]
+            elif table_type=="progression":
+                possible = [profile for _,profile in ruled if profile.category in ("class","subclass") and
+                            table.anchor.physical-profile.anchor.physical in (0,1,2) and precedes(profile.anchor,table.anchor)]
+                same_document = [profile for profile in possible if profile.anchor.physical==table.anchor.physical]
+                owner = (same_document or possible)[-1] if possible else None
+                if owner is None and table.fields["column_keys"][:2]==["level","proficiency"]:
+                    x,y,*_ = table.fields["table_bounds"]
+                    class_caption = next((b for b in blocks[table.anchor.physical] if abs(b.x-x)<25 and
+                                          0<y-b.y<45 and normalized(b.text).startswith(("el ","la "))),None)
+                    if class_caption:
+                        title = table.name.partition(" de ")[2].capitalize()
+                        if title:
+                            table.context.update(owner_status="section",owner_title=title,owner_category="class")
+                            table.add("documentary_owner",title,[class_caption,table.anchor],"structured")
+            if owner:
+                table.context.update(owner_status="proposed",owner_title=owner.name,owner_category=owner.category,
+                                     owner_ordinal=owner.anchor.ordinal)
+                table.add("documentary_owner",owner.name,[owner.anchor,*signals],"found")
+            elif table_type in ("equipment","weapon","armor","tool","treasure","feat_index"):
                 path = paths.get(table.anchor.physical,[])
                 if path:
                     table.context.update(owner_status="section",owner_title=path[0])
@@ -402,7 +435,7 @@ def working_set():
     return counters.peak if measured else None
 
 
-def run(db,path,scope,selected=(),*,ocr=False,cell_ocr=False,report_folder=REPORTS):
+def run(db,path,scope,selected=(),*,ocr=False,cell_ocr=False,report_folder=REPORTS,visual_cells=None,recipe_tag=None):
     layout_key = f"{LAYOUT_VERSION}:{pymupdf.VersionBind}:{'ocr' if ocr else 'native'}"
     started = time.perf_counter()
     with extraction_lock(path):
@@ -430,7 +463,12 @@ def run(db,path,scope,selected=(),*,ocr=False,cell_ocr=False,report_folder=REPOR
                                 cache_hits += cached
                                 if scope=="pilot" and p+1 in enabled_pages:
                                     chosen.append((p+1,page_id))
-                    stages = stage_range(db,run_id,doc_id,book,document,metadata,chosen,layout_key,cell_ocr=cell_ocr)
+                    observations = (visual_cells or {}).get(sid,{})
+                    if observations and observations["digest"]!=sha(file):
+                        raise ValueError(f"{sid}: la edición no coincide con los recortes transcritos.")
+                    stages = stage_range(db,run_id,doc_id,book,document,metadata,chosen,layout_key,cell_ocr=cell_ocr,
+                                         visual_cells={int(k):v for k,v in observations.get("pages",{}).items()},
+                                         recipe_tag=recipe_tag)
                     output["documents"][sid] = {"pages":pages,"cached_pages":cache_hits,"page_ms":page_ms,
                                                 "edition_verified":metadata["edition_verified"],"pilot_pages":len(chosen),
                                                 "seconds":time.perf_counter()-start,"specialized":stages}

@@ -12,7 +12,7 @@ from manual_review import (
 from pdf_layout import body_lines, paragraphs
 from pdf_text_review import clean_title, distance_mentions, normalize_operands, semantic_mentions
 
-VERSION = "1.1"
+VERSION = "1.2"
 HEADER = {"tiempo de lanzamiento":"casting_time","alcance":"range","componentes":"components","duracion":"duration"}
 FORMULA = re.compile(r"(?<![\w\d])(?:[1-9]\d*)\s*d\s*(?:[1-9]\d*)(?:\s*[+−-]\s*\d+)?(?![\w\d])",re.I)
 BROKEN_DIE = re.compile(r"\b(?:[lI][dD]\s*\d+|\d+[dD][lI][oO]|[lI]\s*d\s*[lI][oO])\b")
@@ -21,7 +21,8 @@ SCHOOL = dict(zip(("abjuracion","adivinacion","conjuracion","encantamiento","evo
 ARMOR = re.compile(r"^clase de armadura\s*[:.]?\s*(\d+)(.*)",re.I)
 HEALTH = re.compile(r"^puntos de golpe\s*[:.]?\s*(\d+)(.*)",re.I)
 CHALLENGE = re.compile(r"^desaf[ií]o\s*[:.]?\s*(\d+(?:\s*/\s*\d+)?)(?:\s*[(\[]([\d .]+)\s*PX)?",re.I)
-SCORE = re.compile(r"(?<!\d)([1-9]\d?)\s*[(\[{]\s*([+−–-]\s*[\dOo]+)\s*[)\]}]")
+SCORE = re.compile(r"(?<!\d)([1-9](?:[ \t]*\d)?)\s*[(\[{]\s*([+−–-]\s*[\dOo]+)\s*[)\]}]")
+ATTACK_LINE = re.compile(r"^(?:ataque (?:con|de) (?:arma|conjuro)\b|[+−-]\d+\s+a impactar\b)", re.I)
 GENERAL = {
     "dotes","rasgos de clase","atributos enanos","atributos elficos","equipamiento","equipo","equipo inicial",
     "personalizar un trasfondo","trasfondos","caracteristicas recomendadas","dominios divinos","arquetipos marciales",
@@ -189,7 +190,7 @@ def reaches_region_edge(rows,index):
     return last==same[-1] and not last.text.endswith((".","?","!","»"))
 
 
-def span_body(rows,start,end,limit=115,*,trusted_edges=()):
+def span_body(rows,start,end,limit=115,*,trusted_edges=(),nested_headings=()):
     """Cruza un límite únicamente con una señal de continuación legible."""
     picked = []
     uncertain = False
@@ -208,7 +209,8 @@ def span_body(rows,start,end,limit=115,*,trusted_edges=()):
                 if not editorial_edge and not connected:
                     uncertain = not heading(b)
                     break
-            if heading(b) and (b.size>(last.size+2) or not same_region(b,last)):
+            if heading(b) and not normalized(b.text).startswith(nested_headings) and (
+                    b.size>(last.size+2) or not same_region(b,last)):
                 break
         picked.append(b)
     boundary_open = bool(picked) and not picked[-1].text.rstrip().endswith((".","?","!","»",")"))
@@ -261,6 +263,9 @@ def spells(rows,stops=(),*,source=""):
             item.add(key," ".join(value for _,value in pieces),[b for b,_ in pieces],
                      "reconstructed" if len(pieces)>1 else "extracted")
         if "duration" in item.fields:
+            duration = item.fields["duration"]
+            if re.fullmatch(r"[\[l]nstantáne[oa]",duration,re.I):
+                patch_value(item,"duration","I"+duration[1:],"Glifo inicial en el valor cerrado de la cabecera Duración.")
             item.add("concentration","concentracion" in normalized(item.fields["duration"]),
                      [b for b,_ in group["duration"]],"structured")
         if "components" in group:
@@ -324,7 +329,9 @@ def action_sections(item,rows,*,initial="special_abilities"):
                  ":" not in title and not normalized(title).startswith(("impacto","ataque con","ataque de","si ","cuando ")) and
                  (strong or re.search(r"ataque m[uú]ltiple|recarga|lanzamiento de conjuros",title,re.I)))
         if start:
-            if (phase=="special_abilities" and re.match(r"^(?:ataque (?:m[uú]ltiple|con)|impacto)\b",title+" "+body,re.I)):
+            active = (ATTACK_LINE.match(body.lstrip()) or normalized(title)=="ataque multiple" and
+                      re.search(r"\b(?:hace|realiza|efectúa)\b[^.]{0,40}\bataques?\b",body,re.I))
+            if phase=="special_abilities" and active:
                 phase = "actions"
             current = (title,[b],body.strip())
             grouped[phase].append(current)
@@ -450,25 +457,38 @@ def creatures(rows,stops=(),*,source=""):
                     old_blocks,_ = item.evidence[key]
                     item.add(key,item.fields[key]+" "+b.text,[*old_blocks,b],"reconstructed")
                     previous_field = (key,b)
-                for position,(score,sign) in enumerate(SCORE.findall(b.text)):
-                    scores.append((b.x+position*.01,b,int(score),sign.strip().replace(" ","")))
+                for position,match in enumerate(SCORE.finditer(b.text)):
+                    scores.append((b.x+position*.01,b,match[1],match[2],match[0]))
                 if ability_labels(b.text):
                     previous_field = None
             if phase_title(b.text) or in_actions:
                 in_actions = True
                 after.append(b)
         if len(scores)==6:
-            for key,(_,b,score,modifier) in zip(ABILITIES,sorted(scores,key=lambda value:value[0])):
-                if modifier[-1:] in ("o","O") or not 1<=score<=30:
+            observations = []
+            for key,(_,b,score_raw,modifier_raw,original) in zip(ABILITIES,sorted(scores,key=lambda value:value[0])):
+                score = int("".join(score_raw.split()))
+                modifier = "".join(modifier_raw.split())
+                reconstructed = score_raw != str(score) or modifier[-1:] in ("o","O")
+                if modifier[-1:] in ("o","O") and len(modifier)==2:
+                    modifier = modifier[0]+"0"
+                if not modifier[1:].isdigit() or not 1<=score<=30:
                     item.flags.append("ability_modifier_ambiguous")
-                    item.add(f"abilities.{key}",{"score":score,"modifier_original":modifier},[b],"ambiguous")
+                    item.add(f"abilities.{key}",{"score":score,"modifier_original":modifier_raw},[b],"ambiguous")
                 else:
                     number = int(modifier.replace("−","-").replace("–","-"))
+                    pair = {"score":score,"modifier":number}
                     if number!=(score-10)//2:
                         item.flags.append("ability_modifier_mismatch")
-                        item.add(f"abilities.{key}",{"score":score,"modifier":number},[b],"ambiguous")
+                        item.add(f"abilities.{key}",pair,[b],"ambiguous")
                     else:
-                        item.add(f"abilities.{key}",{"score":score,"modifier":number},[b],"structured")
+                        item.add(f"abilities.{key}",pair,[b],"reconstructed" if reconstructed else "structured")
+                    if reconstructed:
+                        observations.append(({"path":f"abilities.{key}","original":original,"value":pair,
+                                              "rule":"stat_grid_numeric_glyph"},b))
+            if observations:
+                item.add("ability_reconstructions",[record for record,_ in observations],
+                         [b for _,b in observations],"reconstructed")
         else:
             item.flags.append("ability_grid_incomplete")
         if "challenge_rating" not in item.fields and not scaled and not object_type:

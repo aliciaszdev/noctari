@@ -45,8 +45,8 @@ def match(actual, operator, expected, path=None):
     return present if operator == "has" else not present
 
 
-def read_reference(ctx, phase):
-    frozen = ctx.policy["references"][phase]
+def read_reference(ctx, phase, frozen=None):
+    frozen = frozen or ctx.policy["references"][phase]
     path = ctx.references / frozen["file"]
     if not path.is_file():
         return None, Outcome("SKIPPED", {"name": path.name}, "No se encontró la referencia local protegida.")
@@ -54,8 +54,8 @@ def read_reference(ctx, phase):
     if sha != frozen["sha256"]:
         return None, Outcome("FAIL", {"name": path.name, "sha256": sha}, "La referencia privada difiere de la huella congelada.")
     data = read_json(path)
-    actual = {"name": path.name, "sha256": sha, "cases": len(data["cases"])}
-    if len(data["cases"]) != frozen["cases"]:
+    actual = {"name": path.name, "sha256": sha, "cases": len(data.get("cases", []))}
+    if "cases" in frozen and len(data["cases"]) != frozen["cases"]:
         return None, Outcome("FAIL", actual, "Número de casos distinto del inventario congelado.")
     return data, Outcome("PASS", actual)
 
@@ -64,8 +64,10 @@ def grid(db, candidate, fields, review):
     table = "pdf_review_cell" if review else "pdf_table_cell"
     keys = fields.get("column_keys", [])
     groups = {}
-    for row in db.execute(f"""SELECT row_no,column_no,value FROM {table} WHERE candidate_id=?
-                              ORDER BY row_no,column_no""", (candidate["id"],)):
+    extra = " AND revision_id=?" if review else ""
+    args = (candidate["id"],candidate["revision_id"]) if review else (candidate["id"],)
+    for row in db.execute(f"""SELECT row_no,column_no,value FROM {table} WHERE candidate_id=?{extra}
+                              ORDER BY row_no,column_no""", args):
         groups.setdefault(row["row_no"], {})[row["column_no"]] = json.loads(row["value"]) if row["value"] else None
     for cols in groups.values():
         level = cols.get(0)
@@ -75,13 +77,15 @@ def grid(db, candidate, fields, review):
                     fields[f"grid.{level}.{keys[col]}"] = value
 
 
-def evaluate(db, case, review):
+def evaluate(db, case, review, revision=None):
     if db is None:
         return None
     view = "pdf_review_candidate_page" if review else "pdf_candidate_page"
     evidence = "pdf_review_evidence" if review else "pdf_evidence"
-    rows = records(db, f"""SELECT * FROM {view} WHERE source_id=? AND physical=? AND category=? ORDER BY ordinal,id""",
-                   (case["source"], case["page"], case["category"]))
+    scope = " AND revision_id=?" if review and revision else ""
+    args = (case["source"], case["page"], case["category"])
+    rows = records(db, f"""SELECT * FROM {view} WHERE source_id=? AND physical=? AND category=?{scope} ORDER BY ordinal,id""",
+                   (*args,revision) if scope else args)
     expected_names = {title(case["name"]), *(title(alias) for alias in case.get("aliases", []))}
     found = [row for row in rows if title(row["name"]) in expected_names]
     found.sort(key=lambda row: title(row["name"]) != title(case["name"]))
@@ -93,8 +97,8 @@ def evaluate(db, case, review):
     for path, operator, expected in case["checks"]:
         if path == "continuation_pages":
             actual = [r[0] for r in db.execute(
-                f"SELECT DISTINCT physical FROM {evidence} WHERE candidate_id=? AND path='paragraphs' ORDER BY physical",
-                (candidate["id"],))] if candidate else []
+                f"SELECT DISTINCT physical FROM {evidence} WHERE candidate_id=? AND path='paragraphs'{scope} ORDER BY physical",
+                (candidate["id"],revision) if scope else (candidate["id"],))] if candidate else []
         else:
             actual = fields.get(path)
             if path == "name" and candidate and actual is None:
@@ -107,6 +111,7 @@ def evaluate(db, case, review):
                             "passed": passed})
     return {"found": len(found), "names": [r["name"] for r in found], "status": candidate.get("status") if candidate else None,
             "candidate_id": candidate["id"] if candidate else None, "bbox": candidate.get("bbox") if candidate else None,
+            "flags": json.loads(candidate["flags"]) if candidate else None,
             "fields": comparisons}
 
 
@@ -149,6 +154,14 @@ def order_check(ctx, control):
 
 
 def checks(ctx):
+    replacements = {}
+    b = ctx.policy["01c2b"]
+    if ctx.phase == "01C2B":
+        documented, frozen_status = read_reference(ctx, "01C2B", b["documented"])
+        yield Check("01C2B-REF-DOC", "Huellas de las referencias documentales actualizadas", "Regresión", "critical",
+                    b["documented"], b["documented"]["file"], lambda: frozen_status, MODES)
+        if documented:
+            replacements = {case["supersedes"]: f"01C2B-REG-D{idx:02}" for idx,case in enumerate(documented["cases"],1)}
     versions = ("01C2", "01C2A") if ctx.revision else ("01C2",)
     for phase in versions:
         data, state = read_reference(ctx, phase)
@@ -162,26 +175,66 @@ def checks(ctx):
             case = normalize(value)
             source = f"{case['source'].upper()} p. física {case['page']}"
 
-            def evaluate_case(case=case):
+            check_id = f"{phase}-REG-{index:03}"
+            def evaluate_case(case=case,check_id=check_id):
                 if not ctx.in_scope(case["source"], case["category"]):
                     return Outcome("SKIPPED", None, "Caso excluido por manual o categoría.")
                 after = evaluate(ctx.db, case, bool(ctx.revision))
-                before = evaluate(ctx.main, case, False) if compare_previous else None
+                before = evaluate(ctx.main,case,True,b["parent_revision"]) if ctx.phase=="01C2B" else (
+                    evaluate(ctx.main,case,False) if compare_previous else None)
                 passed = (after["found"] == int(case["exists"])) and all(x["passed"] for x in after["fields"])
-                return Outcome("PASS" if passed else "FAIL",
+                replaced = replacements.get(check_id)
+                return Outcome("SUPERSEDED" if replaced else "PASS" if passed else "FAIL",
                                {"group": case["group"], "source_id": case["source"], "physical": case["page"],
                                 "category": case["category"], "name": case["name"], "expected_present": case["exists"],
-                                "before": before, "after": after},
+                                "before": before, "after": after,"superseded_by":replaced},
+                               f"La referencia anterior se conserva. Cotejo documentado en {replaced}." if replaced else
                                "" if passed else "Presencia, unicidad o valores de campo difieren del caso congelado.")
 
             severity = "high" if phase == "01C2A" else "medium"
-            yield Check(f"{phase}-REG-{index:03}", case["name"], "Regresión", severity,
+            yield Check(check_id, case["name"], "Regresión", severity,
                         {"present": case["exists"], "fields": [check[0] for check in case["checks"]]}, source,
                         evaluate_case, MODES)
         for index, control in enumerate(data.get("reading_order", []), 1):
             yield Check(f"{phase}-ORD-{index:03}", "Orden documental de marcadores", "Regresión", "medium",
                         "Marcadores en orden estricto", f"{control['manual'].upper()} p. física {control['page']}",
                         lambda control=control: order_check(ctx, control), MODES)
+    if ctx.phase == "01C2B":
+        sample, status = read_reference(ctx,"01C2B",b["reference"])
+        yield Check("01C2B-REF", "Huella de la muestra independiente estratificada", "Regresión", "critical",
+                    b["reference"], b["reference"]["file"], lambda: status, MODES)
+        for marker, dataset in (("D", documented),("I", sample)):
+            for index, value in enumerate(dataset["cases"] if dataset else [],1):
+                case = normalize(value)
+                yield Check(f"01C2B-REG-{marker}{index:02}",case["name"],"Regresión","high",
+                            {"present":case["exists"],"fields":case["checks"]},
+                            f"{case['source'].upper()} p. física {case['page']}",
+                            lambda case=case: evaluate_b(ctx,case),MODES)
+        progression, ladder = read_reference(ctx,"01C2B",b["progression"])
+        yield Check("01C2B-REF-TAB", "Huella del cotejo completo de progresiones", "Regresión", "critical",
+                    b["progression"], b["progression"]["file"], lambda: ladder, MODES)
+        if progression:
+            for source, record in ((key,progression[key]) for key in ("phb","tce")):
+                target = {"mode":"not_applicable"}
+                comparisons = [[f"grid.{number}.{col}","equals",target if value==0 else value]
+                               for number, line in enumerate(record["values"],1) for col,value in zip(record["columns"],line)]
+                case = {**record,"checks":comparisons,"exists":True,"category":"table","group":"complete_progression"}
+                yield Check(f"01C2B-REG-TAB-{source.upper()}", record["name"], "Tablas", "high",
+                            len(comparisons), f"{source.upper()} p. física {case['page']}",
+                            lambda case=case: evaluate_b(ctx,case),MODES)
+
+
+def evaluate_b(ctx, case):
+    if not ctx.in_scope(case["source"],case["category"]):
+        return Outcome("SKIPPED",None,"Caso excluido por el manual o la categoría.")
+    after = evaluate(ctx.db,case,True)
+    before = evaluate(ctx.main,case,True,ctx.policy["01c2b"]["parent_revision"])
+    passed = after["found"]==int(case["exists"]) and all(field["passed"] for field in after["fields"])
+    return Outcome("PASS" if passed else "FAIL",
+                   {"group":case["group"],"source_id":case["source"],"physical":case["page"],
+                    "category":case["category"],"name":case["name"],"expected_present":case["exists"],
+                    "context":case.get("negative_context"),"manual_bbox":case.get("bbox"),"before":before,"after":after},
+                   "" if passed else "Presencia, unicidad o valores de campo difieren de la referencia.")
 
 
 def verify_failed_are_reviewed(results):

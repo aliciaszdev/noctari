@@ -17,7 +17,7 @@ from checks.queries import execute, scoped_connection, statements
 from checks.regression import match, read_reference
 from checks.repository import private_path
 from core.model import Check, Outcome, decision, readonly, run_check
-from core.reporting import review_sql, short_value
+from core.reporting import regression_summary, review_sql, short_value
 
 
 class AuditorTests(unittest.TestCase):
@@ -108,6 +108,14 @@ class AuditorTests(unittest.TestCase):
         self.assertFalse(match("[nstantáneo", "equals", "Instantáneo"))
         self.assertTrue(match([{"action": "Mordisco"}], "has", "mordisco"))
         self.assertFalse(match(True, "equals", 1))
+
+    def test_positive_and_negative_denominators_are_distinct(self):
+        rows = [{"id":f"01C2B-REG-I{i:02}","actual":{"group":"muestra",
+                 "expected_present":expected,"after":{"found":int(found),"fields":[]},"before":None}}
+                for i,(expected,found) in enumerate(((True,True),(True,False),(False,True),(False,False)),1)]
+        counts = regression_summary({"checks":rows})["01C2B / muestra"]
+        self.assertEqual([counts[key] for key in ("positive","negative","true_positive","false_negative",
+                                                 "true_negative","false_positive")],[2,2,1,1,1,1])
 
     def test_review_sql_retains_rows_but_redacts_prose(self):
         sensitive = "Capítulo privado <script>Texto extenso</script>"

@@ -12,10 +12,10 @@ from time import perf_counter
 from checks import documentary, integrity, performance, queries, regression, repository, semantics
 from core.model import AUDITOR, DATA, ROOT, SEVERITIES, STATES, Check, Outcome, decision, readonly, read_json, run_check
 from core.reporting import render
-from suites import historical
+from suites import historical, phase01c2b
 
 
-PHASES = ("01", "01B", "01C1", "01C2", "01C2A")
+PHASES = ("01", "01B", "01C1", "01C2", "01C2A", "01C2B")
 
 
 def phase_code(value):
@@ -80,11 +80,12 @@ class Audit:
         self.sql = self.db
 
     def select_revision(self):
-        if self.phase != "01C2A":
+        if self.phase not in ("01C2A","01C2B"):
             if self.args.revision != "latest":
                 raise ValueError("La selección de revisión requiere AUD-01C2A.")
             return None
-        ids = [row[0] for row in self.main.execute("SELECT id FROM pdf_revision ORDER BY created DESC,id DESC")]
+        predicate = "json_extract(versions,'$.phase')='01C2B'" if self.phase=="01C2B" else "json_extract(versions,'$.phase') IS NULL"
+        ids = [row[0] for row in self.main.execute(f"SELECT id FROM pdf_revision WHERE {predicate} ORDER BY created DESC,id DESC")]
         if not ids:
             raise ValueError("AUD-01C2A requiere una revisión documental publicada localmente.")
         if self.args.revision == "latest":
@@ -148,18 +149,21 @@ class Audit:
                         "Casos 01C2A y estado del candidato", lambda: regression.verify_failed_are_reviewed(results))
             yield Check("C2-MATRIX", "Trazabilidad C2-011 a C2-072", "Regresión", "high",
                         "Cada ID con un enunciado y evidencia", "MATRIZ_C2_011_072.md", self.matrix)
+        if self.phase=="01C2B":
+            yield from phase01c2b.checks(self,results)
         yield from performance.checks(self, results)
         yield from repository.checks(self)
 
     def matrix(self):
         path = ROOT / "01_Documentacion/Auditorias/MATRIZ_C2_011_072.md"
-        entries = [line.split("|")[1:4] for line in path.read_text(encoding="utf-8").splitlines() if line.startswith("| C2-")]
-        rows = [dict(zip(("id", "state", "evidence"), map(str.strip, row))) for row in entries]
+        entries = [line.split("|")[1:-1] for line in path.read_text(encoding="utf-8").splitlines() if line.startswith("| C2-")]
+        keys = ("id","statement","state","evidence","regression","criterion")
+        rows = [dict(zip(keys if len(row)>3 else ("id","state","evidence"),map(str.strip,row))) for row in entries]
         if [row["id"] for row in rows] != [f"C2-{i:03}" for i in range(11, 73)]:
             return Outcome("FAIL", rows, "La matriz perdió IDs o contiene IDs repetidos.")
-        provisional = [row for row in rows if row["state"].startswith("Pendiente")]
+        provisional = [row for row in rows if row["state"]!="Verificado"]
         return Outcome("MANUAL_REVIEW" if provisional else "PASS", rows,
-                       f"{len(provisional)} IDs requieren el enunciado de la auditoría original." if provisional else "")
+                       f"{len(provisional)} IDs requieren cotejo, evidencia adicional o capacidad pendiente." if provisional else "")
 
     def run(self):
         start = perf_counter()
@@ -171,7 +175,8 @@ class Audit:
         verdict, code = decision(results, bool(self.mode != "full" or self.document_filter or self.args.severity))
         scope = {"mode": self.mode, "manual": self.args.manual, "category": self.args.category,
                  "severity": sorted(set(self.args.severity))}
-        return {"schema": 1, "suite_version": self.policy["version"], "phase": self.phase, "suite": f"AUD-{self.phase}",
+        version = self.policy["01c2b"]["version"] if self.phase=="01C2B" else self.policy["version"]
+        return {"schema": 1, "suite_version": version, "phase": self.phase, "suite": f"AUD-{self.phase}",
                 "created_utc": at.isoformat(), "run_id": at.strftime("%Y%m%dT%H%M%S.%fZ"), "scope": scope,
                 "revision": self.revision, "database": str(self.path.resolve()),
                 "baseline": str(self.baseline.resolve()) if self.baseline else None,

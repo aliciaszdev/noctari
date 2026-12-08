@@ -11,6 +11,6 @@ El catálogo de desarrollo **0.3.0** conserva la reconciliación de 01C.1. La fa
 
 ## Reanudación
 
-1. Ejecutar `& .venv/Scripts/python.exe -X utf8 05_Datos/Auditoria/audit.py --phase 01C2A --mode full --run-tests` y abrir `audit.html`. El dictamen de la primera ejecución es **Bloqueada** por 25 incidencias críticas en 24 candidatos.
+1. Ejecutar `& .venv/Scripts/python.exe -X utf8 05_Datos/Auditoria/audit.py --phase 01C2B --mode full --run-tests` y abrir `audit.html`. La [revisión 01C.2B](Auditorias/FASE_01C2B_RESOLUCION.md) conserva una crítica abierta y permanece bloqueada.
 2. Los [comandos locales](../05_Datos/README.md) permiten repetir la extracción y comprobar sus revisiones y evidencias.
-3. 01C.2A conserva controles pendientes. Resolverlos y esperar la validación expresa del propietario antes de comenzar 01C.3.
+3. La cola de 01C.2B localiza el par de Fuerza del Inquisidor drow y el conjuro ausente. El avance a 01C.3 requiere la validación expresa del propietario.

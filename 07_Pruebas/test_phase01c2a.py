@@ -1,9 +1,10 @@
 import unittest
 
 from test_phase01c2 import block
-from pdf_extractors import creatures, magic_items, spells
-from pdf_profiles import backgrounds, options
+from pdf_extractors import creatures, magic_items, make, spells
+from pdf_profiles import backgrounds, feat_prerequisite, options
 from pdf_semantic_review import cell_status, classify, semantic, structural
+from pdf_tables import TableSpec, roll_groups, row_text
 from pdf_text_review import distance_mentions, normalize_operands, semantic_mentions
 
 
@@ -51,6 +52,31 @@ class ContextualReviewTests(unittest.TestCase):
         self.assertEqual(profile.fields["speed_text"],"30 pies")
         self.assertEqual([r["name"] for r in profile.fields["actions"]],["Ataque múltiple","Golpe","Picotazo"])
         self.assertEqual([r["name"] for r in profile.fields["special_abilities"]],["Alerta"])
+
+    def test_passive_attack_modifier_does_not_count_as_an_action(self):
+        passive = {"name":"Ventaja contextual","text":"Si impacta con un ataque con arma, inflige daño adicional."}
+        attack = {"name":"Golpe","text":"Ataque con arma: +4 a impactar, alcance 5 pies. Impacto: daño."}
+        findings = list(semantic("creature",{"special_abilities":[passive,attack]}))
+        self.assertEqual([f.value for f in findings if f.code=="action_in_passives"],["Golpe"])
+
+    def test_feat_prerequisite_stops_at_change_of_type(self):
+        heading = block("VIGILANTE SINTÉTICO", 50, 20)
+        lines = [block("Requisitos: humano o",50,40,font="Italic",ordinal=2),
+                 block("elfo",54,53,font="Italic",ordinal=3),
+                 block("Puedes avisar a otra criatura.",50,66,ordinal=4)]
+        candidate = make("feat",[heading])
+        self.assertEqual(feat_prerequisite(candidate,lines),lines[2:])
+        self.assertEqual(candidate.fields["prerequisite"],"humano o elfo")
+
+    def test_random_table_keeps_missing_number_and_multiline_entry(self):
+        spec = TableSpec("specialty","Ejemplo",(10,0,120,80),(10,32,120),("roll","entry"))
+        rows = [[[(12,5,21,11,"d6")],[(34,5,72,11,"Entrada")]],
+                [[],[(34,15,82,22,"Una fila")]],
+                [[],[(34,24,90,31,"con dos líneas")]],
+                [[(13,37,17,44,"2")],[(34,37,74,44,"Otra fila")]]]
+        grid = roll_groups(rows,spec,lambda rect:"1" if rect[1]==15 else None)
+        self.assertEqual(len(grid),3)
+        self.assertEqual(row_text(grid[1]),[None,"Una fila con dos líneas"])
 
     def test_mixed_small_cap_heading_separates_adjacent_feats(self):
         rows = [block("PRIMER BENEFICIO",50,42,physical=169,size=10,ordinal=1),
