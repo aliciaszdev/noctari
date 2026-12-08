@@ -1,10 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://noctari.local/schemas/mechanics-0.1.0.json",
+  "$id": "https://noctari.local/schemas/mechanics-0.2.0.json",
   "type": "object",
   "properties": {
     "version": {
-      "const": "0.1.0"
+      "const": "0.2.0"
     },
     "ruleset": {
       "const": "2014"
@@ -3259,6 +3259,73 @@
                   },
                   "required": [
                     "distance_ft"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "stacking": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mechanic",
+                "parameters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mechanic": {
+                  "const": "ADJUST_EXHAUSTION_LEVEL"
+                },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "levels": {
+                      "type": "integer",
+                      "minimum": -6,
+                      "maximum": 6
+                    },
+                    "cap": {
+                      "const": 6
+                    },
+                    "include_lower_levels": {
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "levels",
+                    "cap",
+                    "include_lower_levels"
                   ],
                   "additionalProperties": false
                 },

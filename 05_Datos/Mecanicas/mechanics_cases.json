@@ -1,5 +1,5 @@
 {
-  "version": "0.1.0",
+  "version": "0.2.0",
   "ruleset": "2014",
   "cases": [
     {
@@ -1196,6 +1196,58 @@
       ],
       "notes": [
         "Los usos dependen del nivel, se recuperan con descanso largo y el nivel 20 se representa como ilimitado en el perfil de clase."
+      ]
+    },
+    {
+      "id": "exhaustion-long-rest-2014",
+      "title": "Reducir agotamiento tras descanso largo",
+      "entity": "condition:exhaustion",
+      "source": "5thsrd",
+      "evidence": "SRD 5.1, Conditions / Exhaustion, 5thSRD e1a7913",
+      "implementation": "pending",
+      "review": "contrasted",
+      "activation": "event",
+      "triggers": [
+        {
+          "event": "long_rest",
+          "timing": "after",
+          "actor": "source",
+          "subject": "self",
+          "priority": 0,
+          "dm_confirmation": true,
+          "when": {
+            "all": [
+              {
+                "fact": "food_consumed",
+                "operator": "eq",
+                "value": true
+              },
+              {
+                "fact": "drink_consumed",
+                "operator": "eq",
+                "value": true
+              },
+              {
+                "fact": "exhaustion_level",
+                "operator": "gte",
+                "value": 1
+              }
+            ]
+          }
+        }
+      ],
+      "steps": [
+        {
+          "mechanic": "ADJUST_EXHAUSTION_LEVEL",
+          "parameters": {
+            "levels": -1,
+            "cap": 6,
+            "include_lower_levels": true
+          }
+        }
+      ],
+      "notes": [
+        "Solo cuando la criatura tambi?n ha tomado alimento y bebida. Los efectos de los grados inferiores permanecen activos al subir de grado. El sexto nivel causa la muerte."
       ]
     }
   ]

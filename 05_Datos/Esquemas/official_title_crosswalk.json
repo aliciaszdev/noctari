@@ -1,0 +1,447 @@
+{
+  "xge": {
+    "url": "https://www.dndbeyond.com/sources/dnd/xgte",
+    "titles": [
+      [
+        "Senda del Fanático",
+        "Path of the Zealot",
+        "barbarian"
+      ],
+      [
+        "Senda del Guardián Ancestral",
+        "Path of the Ancestral Guardian",
+        "barbarian"
+      ],
+      [
+        "Senda del Heraldo de las Tormentas",
+        "Path of the Storm Herald",
+        "barbarian"
+      ],
+      [
+        "Colegio de las Espadas",
+        "College of Swords",
+        "bard"
+      ],
+      [
+        "Colegio del Glamour",
+        "College of Glamour",
+        "bard"
+      ],
+      [
+        "Colegio de los Susurros",
+        "College of Whispers",
+        "bard"
+      ],
+      [
+        "El Celestial",
+        "The Celestial",
+        "warlock"
+      ],
+      [
+        "El Filo Maléfico",
+        "The Hexblade",
+        "warlock"
+      ],
+      [
+        "Dominio de la Forja",
+        "Forge Domain",
+        "cleric"
+      ],
+      [
+        "Dominio de la Sepultura",
+        "Grave Domain",
+        "cleric"
+      ],
+      [
+        "Círculo de los Sueños",
+        "Circle of Dreams",
+        "druid"
+      ],
+      [
+        "Círculo del Pastor",
+        "Circle of the Shepherd",
+        "druid"
+      ],
+      [
+        "Acechador en la Penumbra",
+        "Gloom Stalker",
+        "ranger"
+      ],
+      [
+        "Caminante del Horizonte",
+        "Horizon Walker",
+        "ranger"
+      ],
+      [
+        "Cazador de Monstruos",
+        "Monster Slayer",
+        "ranger"
+      ],
+      [
+        "Arquero Arcano",
+        "Arcane Archer",
+        "fighter"
+      ],
+      [
+        "Caballero",
+        "Cavalier",
+        "fighter"
+      ],
+      [
+        "Samurái",
+        "Samurai",
+        "fighter"
+      ],
+      [
+        "Alma Divina",
+        "Divine Soul",
+        "sorcerer"
+      ],
+      [
+        "Hechicería de Tormenta",
+        "Storm Sorcery",
+        "sorcerer"
+      ],
+      [
+        "Magia de las Sombras",
+        "Shadow Magic",
+        "sorcerer"
+      ],
+      [
+        "Magia de Guerra",
+        "War Magic",
+        "wizard"
+      ],
+      [
+        "Camino del Alma Solar",
+        "Way of the Sun Soul",
+        "monk"
+      ],
+      [
+        "Camino del Kensei",
+        "Way of the Kensei",
+        "monk"
+      ],
+      [
+        "Camino del Maestro Borracho",
+        "Way of the Drunken Master",
+        "monk"
+      ],
+      [
+        "Juramento de Conquista",
+        "Oath of Conquest",
+        "paladin"
+      ],
+      [
+        "Juramento de Redención",
+        "Oath of Redemption",
+        "paladin"
+      ],
+      [
+        "Batidor",
+        "Scout",
+        "rogue"
+      ],
+      [
+        "Espadachín",
+        "Swashbuckler",
+        "rogue"
+      ],
+      [
+        "Inquisitivo",
+        "Inquisitive",
+        "rogue"
+      ],
+      [
+        "Mente Maestra",
+        "Mastermind",
+        "rogue"
+      ]
+    ]
+  },
+  "tce": {
+    "url": "https://www.dndbeyond.com/sources/dnd/tcoe",
+    "titles": [
+      [
+        "Artífice",
+        "Artificer",
+        ""
+      ],
+      [
+        "Alquimista",
+        "Alchemist",
+        "artificer"
+      ],
+      [
+        "Armero",
+        "Armorer",
+        "artificer"
+      ],
+      [
+        "Artillero",
+        "Artillerist",
+        "artificer"
+      ],
+      [
+        "Herrero de batalla",
+        "Battle Smith",
+        "artificer"
+      ],
+      [
+        "Senda de la Bestia",
+        "Path of the Beast",
+        "barbarian"
+      ],
+      [
+        "Senda de la Magia Salvaje",
+        "Path of Wild Magic",
+        "barbarian"
+      ],
+      [
+        "Colegio de la Creación",
+        "College of Creation",
+        "bard"
+      ],
+      [
+        "Colegio de la Elocuencia",
+        "College of Eloquence",
+        "bard"
+      ],
+      [
+        "El Genio",
+        "The Genie",
+        "warlock"
+      ],
+      [
+        "El Insondable",
+        "The Fathomless",
+        "warlock"
+      ],
+      [
+        "Dominio de la Paz",
+        "Peace Domain",
+        "cleric"
+      ],
+      [
+        "Dominio del Crepúsculo",
+        "Twilight Domain",
+        "cleric"
+      ],
+      [
+        "Dominio del Orden",
+        "Order Domain",
+        "cleric"
+      ],
+      [
+        "Círculo de las Esporas",
+        "Circle of Spores",
+        "druid"
+      ],
+      [
+        "Círculo de las Estrellas",
+        "Circle of Stars",
+        "druid"
+      ],
+      [
+        "Círculo del Fuego Salvaje",
+        "Circle of Wildfire",
+        "druid"
+      ],
+      [
+        "Errante Feérico",
+        "Fey Wanderer",
+        "ranger"
+      ],
+      [
+        "Guardaenjambres",
+        "Swarmkeeper",
+        "ranger"
+      ],
+      [
+        "Caballero Rúnico",
+        "Rune Knight",
+        "fighter"
+      ],
+      [
+        "Guerrero Psiónico",
+        "Psi Warrior",
+        "fighter"
+      ],
+      [
+        "Alma Mecánica",
+        "Clockwork Soul",
+        "sorcerer"
+      ],
+      [
+        "Mente Aberrante",
+        "Aberrant Mind",
+        "sorcerer"
+      ],
+      [
+        "Canto de la Hoja",
+        "Bladesinging",
+        "wizard"
+      ],
+      [
+        "Orden de los Escribas",
+        "Order of Scribes",
+        "wizard"
+      ],
+      [
+        "Camino de la Misericordia",
+        "Way of Mercy",
+        "monk"
+      ],
+      [
+        "Camino del Yo Astral",
+        "Way of the Astral Self",
+        "monk"
+      ],
+      [
+        "Juramento de Gloria",
+        "Oath of Glory",
+        "paladin"
+      ],
+      [
+        "Juramento de los Vigilantes",
+        "Oath of the Watchers",
+        "paladin"
+      ],
+      [
+        "Fantasma",
+        "Phantom",
+        "rogue"
+      ],
+      [
+        "Rebanaalmas",
+        "Soulknife",
+        "rogue"
+      ]
+    ]
+  },
+  "mpmm": {
+    "url": "https://www.dndbeyond.com/sources/dnd/motm",
+    "titles": [
+      [
+        "Aarakocra",
+        "Aarakocra"
+      ],
+      [
+        "Aasimar",
+        "Aasimar"
+      ],
+      [
+        "Cambiante",
+        "Shifter"
+      ],
+      [
+        "Centauro",
+        "Centaur"
+      ],
+      [
+        "Duergar",
+        "Duergar"
+      ],
+      [
+        "Eladrin",
+        "Eladrin"
+      ],
+      [
+        "Elfo marino",
+        "Sea Elf"
+      ],
+      [
+        "Firbolg",
+        "Firbolg"
+      ],
+      [
+        "Genasfes",
+        "Genasi"
+      ],
+      [
+        "Githyanki",
+        "Githyanki"
+      ],
+      [
+        "Githzerai",
+        "Githzerai"
+      ],
+      [
+        "Gnomo de las profundidades",
+        "Deep Gnome"
+      ],
+      [
+        "Goblin",
+        "Goblin"
+      ],
+      [
+        "Goliat",
+        "Goliath"
+      ],
+      [
+        "Hada",
+        "Fairy"
+      ],
+      [
+        "Hobgoblin",
+        "Hobgoblin"
+      ],
+      [
+        "Hombre lagarto",
+        "Lizardfolk"
+      ],
+      [
+        "Kenku",
+        "Kenku"
+      ],
+      [
+        "Kobold",
+        "Kobold"
+      ],
+      [
+        "Liebrén",
+        "Harengon"
+      ],
+      [
+        "Minotauro",
+        "Minotaur"
+      ],
+      [
+        "Orco",
+        "Orc"
+      ],
+      [
+        "Osgo",
+        "Bugbear"
+      ],
+      [
+        "Replicante",
+        "Changeling"
+      ],
+      [
+        "Shadar-kai",
+        "Shadar-kai"
+      ],
+      [
+        "Sátiro",
+        "Satyr"
+      ],
+      [
+        "Tabaxi",
+        "Tabaxi"
+      ],
+      [
+        "Tortoga",
+        "Tortle"
+      ],
+      [
+        "Tritón",
+        "Triton"
+      ],
+      [
+        "Yuan-ti",
+        "Yuan-ti"
+      ]
+    ]
+  }
+}

@@ -1,5 +1,19 @@
 [
   {
+    "id": "foundry-331",
+    "title": "Foundry D&D 5e · muestra SRD histórica",
+    "url": "https://github.com/foundryvtt/dnd5e/tree/b6ca06aba690ac8e492d60394d67dc81e7055aab",
+    "publisher": "Foundry Virtual Tabletop",
+    "kind": "dataset",
+    "language": "en",
+    "version": "release-3.3.1 / b6ca06a",
+    "content_license": "CC-BY-4.0 para SRD 5.1",
+    "code_license": "MIT",
+    "access": "open",
+    "authority": "community",
+    "notes": "Muestra de los packs SRD y del esquema. Las ilustraciones y el código se usan solo como referencia técnica."
+  },
+  {
     "id": "bits",
     "title": "5e Bits · dataset 2014 vigente",
     "url": "https://github.com/5e-bits/5e-srd-api/tree/a2a71c47850b401b1b125c3fddae12aa1e83e4f9",
@@ -165,12 +179,12 @@
   },
   {
     "id": "5thsrd",
-    "title": "5th Edition SRD",
+    "title": "5th Edition SRD · Markdown 5.1",
     "url": "https://5thsrd.org/",
     "publisher": "5th Edition SRD",
     "kind": "reference",
     "language": "en",
-    "version": "5.1",
+    "version": "5.1 / e1a7913",
     "content_license": "CC-BY-4.0 para el SRD",
     "code_license": null,
     "access": "reference",

@@ -45,6 +45,8 @@ vendor/
 /05_Datos/Informes/catalog_counts.csv
 /05_Datos/Informes/missing_records.csv
 /05_Datos/Informes/RESULTADOS_LOCALES.md
+/05_Datos/Informes/COMPARATIVA_01B.md
 /01_Documentacion/Prompts/FASE_01_COMPENDIO.md
+/01_Documentacion/Prompts/FASE_01B_COMPENDIO.md
 /08_Versiones/**
 !**/.gitkeep

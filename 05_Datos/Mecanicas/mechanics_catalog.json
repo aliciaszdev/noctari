@@ -1,5 +1,5 @@
 {
-  "version": "0.1.0",
+  "version": "0.2.0",
   "ruleset": "2014",
   "events": [
     "turn_start",
@@ -1457,6 +1457,40 @@
       "exceptions": [],
       "consequences": [
         "audible_event"
+      ]
+    },
+    {
+      "id": "ADJUST_EXHAUSTION_LEVEL",
+      "version": "0.2.0",
+      "type": "condition",
+      "parameters": {
+        "levels": {
+          "type": "integer"
+        },
+        "cap": {
+          "type": "integer"
+        },
+        "include_lower_levels": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "levels",
+        "cap",
+        "include_lower_levels"
+      ],
+      "aggregation": "tiered_cumulative",
+      "implementation": "pending",
+      "validation": "pending",
+      "conditions": [],
+      "restrictions": [],
+      "triggers": [],
+      "duration_seconds": null,
+      "priority": null,
+      "dependencies": [],
+      "exceptions": [],
+      "consequences": [
+        "exhaustion_level_changed"
       ]
     }
   ]

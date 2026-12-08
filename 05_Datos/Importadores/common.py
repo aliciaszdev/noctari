@@ -11,7 +11,7 @@ ORIGINALS = DATA / "Fuentes_Externas/Originales"
 NORMALIZED = DATA / "Fuentes_Externas/Normalizadas"
 REPORTS = DATA / "Informes"
 DATABASE = DATA / "Compendio/noctari_compendium.sqlite"
-RELEASE = "0.1.0"
+RELEASE = "0.2.0"
 
 
 def decode(path):

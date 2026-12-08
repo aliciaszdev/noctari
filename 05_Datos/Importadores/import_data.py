@@ -80,7 +80,7 @@ def source_files(source_id, documents):
             paths.add(folder / name)
     for file in sorted(paths):
         checksum = sha(file)
-        metadata = acquired.get(file.name,{})
+        metadata = acquired.get(file.relative_to(folder).as_posix(),{}) if file.is_relative_to(folder) else {}
         if metadata and checksum != metadata["sha256"]:
             raise ValueError(f"El archivo no coincide con su manifiesto: {file.name}")
         yield (source_id,file.relative_to(ROOT).as_posix(),checksum,file.stat().st_size,metadata.get("acquired"))
@@ -126,7 +126,7 @@ def projection(db, version_id, record, index):
                        (version_id,class_id,subclass_id,data["level"],data.get("prof_bonus"),
                         compact(data.get("features")),compact(data.get("spellcasting")),
                         compact({k:data[k] for k in ("class_specific","subclass_specific","ability_score_bonuses") if k in data})))
-    if record.category=="creature" and "hit_points" in data:
+    if record.category=="creature":
         action_counts = defaultdict(int)
         for key, phase in PHASES.items():
             for action in data.get(key) or []:
@@ -192,8 +192,10 @@ def store_documents(db,sid,documents):
                       metadata=excluded.metadata,outline=excluded.outline""",
                    (doc_key,document["file"],document["sha256"],len(document["pages"]),compact(document["metadata"]),
                     compact(document["outline"])))
-        db.execute("DELETE FROM document_page WHERE source_id=?",(doc_key,))
-        db.executemany("INSERT INTO document_page VALUES(?,?,?,?,?,?,?,?)",
+        db.executemany("""INSERT INTO document_page VALUES(?,?,?,?,?,?,?,?)
+                          ON CONFLICT(source_id,page) DO UPDATE SET printed=excluded.printed,method=excluded.method,
+                          text_length=excluded.text_length,confidence=excluded.confidence,image_count=excluded.image_count,
+                          flags=excluded.flags""",
                        ((doc_key,*page[:-1],compact(page[-1])) for page in document["pages"]))
 
 
@@ -206,16 +208,17 @@ def load(db, sid, records, issues, total, documents, index):
     started = datetime.now().astimezone().isoformat(timespec="seconds")
     try:
         db.execute("BEGIN IMMEDIATE")
-        active = db.execute("SELECT fingerprint FROM import_run WHERE source_id=? AND status='complete' ORDER BY id DESC LIMIT 1",(sid,)).fetchone()
+        active = db.execute("SELECT fingerprint FROM import_run WHERE source_id=? AND status='complete' AND stage='base' ORDER BY id DESC LIMIT 1",(sid,)).fetchone()
         if active and active[0]==checksum:
             db.rollback()
             return "unchanged"
         known = {row[0] for row in db.execute("SELECT id FROM entity")}
         new_count = len({r.id for r in records} - known)
-        run = db.execute("INSERT INTO import_run VALUES(NULL,?,?,?,?,?,?,?,?,NULL)",
+        run = db.execute("""INSERT INTO import_run(source_id,fingerprint,started,elapsed_ms,status,read_count,new_count,
+                         duplicate_count) VALUES(?,?,?,?,?,?,?,?)""",
                          (sid,checksum,started,0.0,"complete",total,new_count,len(records)-new_count)).lastrowid
         db.executemany("INSERT OR IGNORE INTO source_file VALUES(?,?,?,?,?)",files)
-        db.execute("UPDATE entity_version SET active=0 WHERE source_id=?",(sid,))
+        db.execute("""UPDATE entity_version SET active=0 WHERE source_id=? AND external_id NOT LIKE '01b:%'""",(sid,))
         db.execute("UPDATE issue SET active=0 WHERE source_id=?",(sid,))
         db.executemany("""INSERT INTO entity(id,category,canonical_key,original_language) VALUES(?,?,?,?)
                           ON CONFLICT(id) DO NOTHING""",
@@ -236,7 +239,8 @@ def load(db, sid, records, issues, total, documents, index):
     except Exception as error:
         db.rollback()
         with db:
-            db.execute("INSERT INTO import_run VALUES(NULL,?,?,?,?,?,?,?,?,?)",
+            db.execute("""INSERT INTO import_run(source_id,fingerprint,started,elapsed_ms,status,read_count,new_count,
+                         duplicate_count,error) VALUES(?,?,?,?,?,?,?,?,?)""",
                        (sid,checksum,started,(time.perf_counter()-start)*1000,"failed",total,0,0,str(error)))
         raise
 

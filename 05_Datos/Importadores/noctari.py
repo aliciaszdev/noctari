@@ -27,16 +27,18 @@ def mechanics(db):
             for rule in schema["$defs"]["step"]["oneOf"][0]["oneOf"]}:
         raise ValueError("El esquema y el catálogo de mecánicas difieren")
     with db:
-        db.execute("DELETE FROM mechanic_case")
-        db.execute("DELETE FROM mechanic")
-        db.executemany("INSERT INTO mechanic VALUES(?,?,?,?)",(
+        db.executemany("""INSERT INTO mechanic VALUES(?,?,?,?) ON CONFLICT(id,version) DO UPDATE SET
+                          definition=excluded.definition,implementation=excluded.implementation""",(
             (r["id"],r["version"],compact(r),r["implementation"]) for r in catalog["mechanics"]))
         for case in cases["cases"]:
             entity = case.get("entity")
             if entity and not db.execute("SELECT 1 FROM current_entity WHERE id=?",(entity,)).fetchone():
                 entity = None
-            db.execute("INSERT INTO mechanic_case VALUES(?,?,?,?,?)",
+            db.execute("""INSERT INTO mechanic_case VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
+                          entity_id=excluded.entity_id,source_id=excluded.source_id,evidence=excluded.evidence,
+                          definition=excluded.definition""",
                        (case["id"],entity,case["source"],case["evidence"],compact(case)))
+            db.execute("DELETE FROM mechanic_trigger WHERE case_id=?",(case["id"],))
             db.executemany("INSERT INTO mechanic_trigger VALUES(?,?,?,?,?)",
                            ((case["id"],i,t["event"],t["priority"],t["timing"]) for i,t in enumerate(case["triggers"])))
 
@@ -47,12 +49,15 @@ def prepare(db):
         register(db)
 
 
-def build(path, *, only=None, report=True, export_stage=True):
+def build(path, *, only=None, report=True, export_stage=True, include_enrichment=False):
     from import_data import import_all
 
     with closing(connect(path)) as db:
         prepare(db)
         result = import_all(db,only=only,export_stage=export_stage)
+        if include_enrichment:
+            from enrich import run
+            result.update({f"01b:{source}":details for source,details in run(db,"all").items()})
         mechanics(db)
         db.execute("ANALYZE")
         db.commit()
@@ -123,6 +128,10 @@ def main(argv=None):
     imp = commands.add_parser("import")
     imp.add_argument("sources",nargs="*")
     imp.add_argument("--dry-run",action="store_true")
+    enrichment = commands.add_parser("enrich")
+    enrichment.add_argument("--section",choices=("all","external","manuals"),default="all")
+    comparison = commands.add_parser("phase-report")
+    comparison.add_argument("--baseline",type=Path,default=DATA/"Backups/antes-fase-01b.sqlite")
     for name in ("backup","restore"):
         commands.add_parser(name).add_argument("file",type=Path)
     find = commands.add_parser("search")
@@ -153,7 +162,8 @@ def main(argv=None):
                 work = Path(temp)/"build.sqlite"
                 if simulate and path.exists():
                     snapshot(path,work)
-                result = build(work,only=only,report=False,export_stage=cmd!="import")
+                result = build(work,only=only,report=False,export_stage=cmd!="import",
+                               include_enrichment=cmd=="rebuild")
                 if not simulate:
                     if path.exists():
                         stamp = datetime.now().astimezone().strftime("%Y%m%d-%H%M%S-%f")
@@ -164,7 +174,18 @@ def main(argv=None):
                     with closing(connect(path,readonly=True)) as db:
                         result["totals"] = generate(db,path)
         else:
-            result = build(path,only=only)
+            result = build(path,only=only,include_enrichment=cmd=="update")
+    elif cmd=="enrich":
+        from enrich import run
+        with closing(connect(path)) as db:
+            prepare(db)
+            sources = run(db,args.section)
+            mechanics(db)
+            result = {"sources":sources, "validation":validate(db)}
+    elif cmd=="phase-report":
+        from phase01b import phase_report
+        with closing(connect(path,readonly=True)) as db:
+            result = phase_report(db,path,args.baseline)
     elif cmd in ("migrate","register"):
         with closing(connect(path)) as db:
             prepare(db)

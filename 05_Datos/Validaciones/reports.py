@@ -6,7 +6,7 @@ import sqlite3
 import time
 from collections import Counter
 
-from common import DATA, REPORTS, decode, write_json
+from common import DATA, RELEASE, REPORTS, decode, write_json
 
 
 def rows(db, sql, parameters=()):
@@ -106,7 +106,7 @@ def source_report(db):
             continue
         files = rows(db,"SELECT path,sha256,byte_count,acquired FROM source_file WHERE source_id=? ORDER BY path",(sid,))
         imports = rows(db,"SELECT * FROM import_run WHERE source_id=? ORDER BY id",(sid,))
-        active = next((r for r in reversed(imports) if r["status"]=="complete"),None)
+        active = next((r for r in reversed(imports) if r["status"]=="complete" and r.get("stage","base")=="base"),None)
         doc_rows = rows(db,"SELECT source_id,page_count FROM document WHERE source_id=? OR (?='errata' AND source_id LIKE 'errata-%')",(sid,sid))
         imported = count(db,"SELECT count(*) FROM entity_version WHERE source_id=? AND active",(sid,))
         non_records = sid in {"sage","errata","srd-en","srd-es"} or source["kind"]=="manual"
@@ -252,7 +252,7 @@ def write_results(totals,sources,cats,docs,performance,validation):
         "discrepancies":"Discrepancias de campos detectadas", "duplicates":"Duplicados internos exactos detectados"
     }
     doc_map = {s["id"]:s["title"] for s in sources}
-    lines = ["# Noctari 0.1.0 · resultados medidos","",
+    lines = [f"# Noctari {RELEASE} · resultados medidos","",
              "Los registros externos incluyen instantáneas y componentes solapados. Las identidades pendientes siguen sujetas a consolidación. "
              "Las coincidencias de importación cuentan versiones enlazadas a una identidad y pueden contener campos distintos.","",
              "## Totales","",*table(["Métrica","Total"],((label,totals[k]) for k,label in totals_es.items())),
