@@ -1,0 +1,53 @@
+{
+  "version": "1.0.0",
+  "repository": "https://github.com/aliciaszdev/noctari.git",
+  "branches": {
+    "develop": "31fbc89",
+    "restore/pre-fase-01b": "886f094",
+    "fase/01c1": "ff205fd",
+    "fase/01c2": "7a46564",
+    "fase/01c2a": "64d7a30032ea0b77e0a9527d035730dc55913abf"
+  },
+  "migrations": {
+    "1": "3c5f32fb93e4a7a4384145e910096513f184e2da9c7a60f0eaaa2c74f70a282f",
+    "2": "3ed19974e2eb04e5b432a00864de813d9bfb776826db1a7d956950e312301c82",
+    "3": "ea09e2e0ccf412bcd40816ae57c0c26d10ff64f0b02d87258152f1be04cba0f3",
+    "4": "8db730d70550403ec658e92166d954a1bb18d24e5db845fd163e79a79dce9642",
+    "5": "13f8dde3dd0a678482eaf059a46d13063b06c68585aa6478657be78a312255a1",
+    "6": "70f82625464e1cef723c2d1e48e7c9fc676f24ee439eb480569755d328c858dc"
+  },
+  "phases": {
+    "01": {"schema": 1, "snapshot": "noctari_compendium-0.1.0.sqlite"},
+    "01B": {"schema": 3, "snapshot": "noctari_compendium-0.2.0.sqlite", "baseline": "antes-fase-01b.sqlite"},
+    "01C1": {
+      "schema": 4, "snapshot": "noctari_compendium-0.3.0.sqlite", "baseline": "antes-fase-01c1.sqlite",
+      "baseline_sha": "4ee48c97cb8c938f24d6aa8fd98a8a952164872e8870d48ff77d11e7df62762f"
+    },
+    "01C2": {"schema": 5, "snapshot": "noctari_compendium-01c2.sqlite", "baseline": "antes-fase-01c2.sqlite"},
+    "01C2A": {
+      "schema": 6, "baseline": "antes-fase-01c2a.sqlite",
+      "baseline_sha": "701e67e4075dc89bbc579002a610ccb72cc8756f6ea29d41bcb1433abd97dd18"
+    }
+  },
+  "references": {
+    "01C2": {"file": "phase01c2_reference.json", "sha256": "ff091bf50a167d8199e225386e82f36a24dbce36680c78c92b07f29042382573", "cases": 42, "order": 4},
+    "01C2A": {"file": "phase01c2a_reference.json", "sha256": "fdc8d5722e20fb02a7041cea86152da2ee4acf417bb87b08168e3ab7ec498963", "cases": 30, "regression_fields": 56, "independent_fields": 18}
+  },
+  "pages": {"dmg": 325, "mm": 354, "mpmm": 291, "phb": 324, "tce": 195, "xge": 193},
+  "published_revision": "be658a5ad6f945cb9a27a81180161691b6ff10101f06819f013088230d5abac8",
+  "pilot_01c2": {"dmg": 65, "mm": 25, "mpmm": 10, "phb": 393, "tce": 38, "xge": 53},
+  "pilot_01c2a": {"dmg": 72, "mm": 31, "mpmm": 10, "phb": 419, "tce": 40, "xge": 55},
+  "published_01c2a": {
+    "specialized_pages": 158,
+    "legacy_alerted_pages": 307,
+    "legacy_probable_front_back": 15,
+    "legacy_pending_illustration_scan": 49,
+    "blocked_candidates": 24,
+    "open_critical": 25,
+    "evidence_rows": 23233,
+    "evidence_fields": 7445,
+    "tables": 14,
+    "cells": {"observed": 1095, "empty": 120, "pending_review": 67, "reconstructed": 3},
+    "resolutions": {"proposed": 317, "ambiguous": 28, "pending": 248, "documentary": 34}
+  }
+}

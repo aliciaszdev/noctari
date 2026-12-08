@@ -2,6 +2,11 @@
 
 Repositorio oficial [aliciaszdev/noctari](https://github.com/aliciaszdev/noctari).
 
+## Noctari Auditor 1.0.0 · 2026-12-08 · desarrollo
+
+- Suites de solo lectura para 01, 01B, 01C.1, 01C.2 y 01C.2A. Ejecución reproducible de las 24 consultas de 01C.2A y evaluación de referencias congeladas.
+- Dictamen técnico, panel HTML autónomo, resultados completos JSON y paquete de revisión Markdown. La primera auditoría de 01C.2A encuentra 25 incidencias críticas abiertas en 24 candidatos y mantiene la fase bloqueada.
+
 ## Extractores PDF 1.1 · 2026-12-08 · desarrollo
 
 - Mejoras en separación de cabeceras, continuaciones, lectura de metadatos de objetos y distinción entre acciones y rasgos pasivos.

@@ -24,6 +24,7 @@ $noctari = "05_Datos/Importadores/noctari.py"
 La adquisición requiere red. Con los originales en el almacén, la extracción, compilación, validación y consulta funcionan offline. Coloca los manuales autorizados en `04_Recursos/01_Manuales` para incorporar la capa documental local. La base, los originales y los informes derivados se generan localmente.
 
 - [Operaciones de datos](05_Datos/README.md)
+- [Noctari Auditor y comando de auditoría](05_Datos/Auditoria/README.md)
 - [Arquitectura](01_Documentacion/Arquitectura/COMPENDIUM.md)
 - [Identidades y traducciones](01_Documentacion/Arquitectura/IDENTIDADES.md)
 - [Extracción y revisión PDF](01_Documentacion/Arquitectura/EXTRACCION_PDF.md)

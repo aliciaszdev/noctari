@@ -7,9 +7,10 @@ El catálogo de desarrollo **0.3.0** conserva la reconciliación de 01C.1. La fa
 - Base local en `05_Datos/Compendio/noctari_compendium.sqlite`. Migraciones 001–006 y catálogo mecánico 0.2.0.
 - Copia previa `05_Datos/Backups/antes-fase-01c2a.sqlite`. La rama de trabajo `fase/01c2a` parte del commit validado de `fase/01c2`.
 - El [informe 01C.2A](Auditorias/FASE_01C2A_VALIDACION.md), las [consultas para DBeaver](../05_Datos/Validaciones/AUDITORIA_01C2A.sql) y los informes locales `phase01c2a_*.json` documentan los resultados y controles pendientes.
+- Noctari Auditor vive en la rama `auditoria/noctari`, derivada de `fase/01c2a`. El respaldo previo es `05_Datos/Backups/antes-noctari-auditor.sqlite`. Los resultados privados se guardan por ejecución. [Uso y formatos del auditor](../05_Datos/Auditoria/README.md)
 
 ## Reanudación
 
-1. Abrir las consultas SQL contra la base local y revisar la última revisión, las incidencias críticas y las celdas pendientes.
+1. Ejecutar `& .venv/Scripts/python.exe -X utf8 05_Datos/Auditoria/audit.py --phase 01C2A --mode full --run-tests` y abrir `audit.html`. El dictamen de la primera ejecución es **Bloqueada** por 25 incidencias críticas en 24 candidatos.
 2. Los [comandos locales](../05_Datos/README.md) permiten repetir la extracción y comprobar sus revisiones y evidencias.
 3. 01C.2A conserva controles pendientes. Resolverlos y esperar la validación expresa del propietario antes de comenzar 01C.3.

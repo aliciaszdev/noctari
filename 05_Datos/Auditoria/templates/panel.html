@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Noctari Auditor</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --ground: #151519;
+    --panel: #1d1b23;
+    --line: #403747;
+    --ink: #f0ebf4;
+    --quiet: #beb3c8;
+    --accent: #e2badf;
+    --critical: #ffabae;
+    --warning: #f0cf9a;
+    --pass: #a9dec1;
+    font: 16px / 1.55 "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-padding-top: 1.8rem; }
+  body { margin: 0; background: var(--ground); color: var(--ink); }
+  ::selection { background: var(--accent); color: var(--ground); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  a { color: var(--accent); text-underline-offset: .22em; }
+  button, input, select { font: inherit; }
+  .wrap { max-width: 77rem; margin-inline: auto; padding-inline: clamp(1rem, 4vw, 3.2rem); }
+  header { border-bottom: 1px solid var(--line); background: #211a26; }
+  .head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .75rem 2rem; padding-block: 1.05rem; }
+  .brand { color: var(--ink); font-weight: 720; text-decoration: none; }
+  nav { display: flex; flex-wrap: wrap; gap: .4rem 1.4rem; font-size: .88rem; }
+  nav a { text-decoration: none; }
+  nav a:hover { text-decoration: underline; }
+  main { padding-block: 2.8rem 5rem; }
+  h1, h2, h3, p { margin: 0; }
+  h1 { font-size: 2.65rem; line-height: 1.07; letter-spacing: -.037em; }
+  h2 { font-size: 1.55rem; line-height: 1.17; letter-spacing: -.022em; }
+  h3 { font-size: 1.02rem; }
+  section { margin-block: 2.75rem; }
+  section:first-child { margin-top: 0; }
+  .lede, .intro { color: var(--quiet); margin-top: .5rem; max-width: 74ch; }
+  .overview { display: grid; grid-template-columns: minmax(0, 1fr) minmax(17rem, .55fr); gap: 1.75rem 3rem; }
+  .phase { font: .9rem / 1.7 "Cascadia Mono", Consolas, monospace; color: var(--accent); margin: .72rem 0 1.25rem; overflow-wrap: anywhere; }
+  .fact { border-bottom: 1px solid var(--line); display: flex; gap: 1rem; justify-content: space-between; padding: .5rem 0; }
+  .fact:first-child { border-top: 1px solid var(--line); }
+  .fact span { color: var(--quiet); }
+  .fact strong, td, .quality dd { font-variant-numeric: tabular-nums; }
+  .quality { display: flex; flex-wrap: wrap; gap: .8rem 1.7rem; margin: 1.2rem 0 0; }
+  .quality div { display: flex; flex-direction: column-reverse; gap: .15rem; }
+  .quality dt { font-size: .77rem; color: var(--quiet); }
+  .quality dd { margin: 0; font-size: 1.35rem; font-weight: 680; }
+  [data-state="FAIL"], .critical { color: var(--critical); }
+  [data-state="PASS"] { color: var(--pass); }
+  [data-state="WARNING"], [data-state="MANUAL_REVIEW"] { color: var(--warning); }
+  [data-state="SKIPPED"] { color: var(--quiet); }
+  .section-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .65rem 1.5rem; align-items: baseline; margin-bottom: .85rem; }
+  .split { display: grid; gap: 1.5rem; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); align-items: start; }
+  .scroll { overflow-x: auto; scrollbar-color: #786583 var(--ground); }
+  table { width: 100%; border-collapse: collapse; text-align: left; }
+  #issue-table table { min-width: 39rem; }
+  th, td { padding: .58rem .72rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--panel); color: var(--quiet); font-size: .78rem; font-weight: 620; white-space: nowrap; }
+  td { font-size: .875rem; overflow-wrap: anywhere; }
+  td:first-child, th:first-child { padding-left: .78rem; }
+  .filters { display: flex; flex-wrap: wrap; align-items: end; gap: .65rem; margin: 1rem 0; }
+  .filters label { display: grid; gap: .3rem; color: var(--quiet); font-size: .82rem; }
+  .filters label:first-child { flex: 1 1 15rem; }
+  input, select, button { min-height: 2.55rem; padding: .4rem .65rem; color: var(--ink); background: var(--panel); border: 1px solid #69566f; border-radius: .35rem; }
+  input::placeholder { color: var(--quiet); }
+  button { cursor: pointer; color: var(--accent); }
+  button:hover, select:hover { background: #34293c; }
+  .results { color: var(--quiet); font-size: .8rem; min-height: 1.4rem; margin-bottom: .45rem; }
+  details { border-bottom: 1px solid var(--line); }
+  summary { cursor: pointer; padding: .64rem .7rem; }
+  summary:hover, details[open] summary { background: var(--panel); }
+  summary .status { margin-right: .7rem; font-size: .73rem; font-weight: 650; }
+  .detail { padding: .7rem; }
+  .detail p { margin: .36rem 0; }
+  code, pre { font-family: "Cascadia Mono", Consolas, monospace; }
+  pre { background: var(--panel); padding: .85rem; font-size: .81rem; max-height: 29rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .muted { color: var(--quiet); }
+  .sub { margin-top: 1.3rem; }
+  @media (max-width: 48rem) {
+    .overview, .split { grid-template-columns: minmax(0, 1fr); }
+    main { padding-top: 1.8rem; }
+    h1 { font-size: 2rem; }
+    section { margin-block: 2.1rem; }
+  }
+  @media (max-width: 28rem) {
+    .filters label:first-child { flex-basis: 100%; }
+    .quality { column-gap: 1.1rem; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap head">
+    <a class="brand" href="#resumen">Noctari Auditor</a>
+    <nav aria-label="Secciones">
+      <a href="#incidencias">Incidencias</a><a href="#cobertura">Cobertura</a>
+      <a href="#comparacion">Revisiones</a><a href="#controles">Comprobaciones</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <noscript><p>Activa JavaScript local para explorar este informe autónomo.</p></noscript>
+  <section id="resumen" class="overview" aria-labelledby="dictamen">
+    <div>
+      <h1 id="dictamen">Auditoría</h1>
+      <p class="phase" id="phase"></p>
+      <p class="lede" id="lede"></p>
+      <dl class="quality" id="quality"></dl>
+    </div>
+    <div id="facts"></div>
+  </section>
+  <section id="incidencias" aria-labelledby="issues-title">
+    <div class="section-head"><h2 id="issues-title">Incidencias críticas abiertas</h2><p class="muted" id="severity"></p></div>
+    <div class="filters">
+      <label>Buscar candidato o código<input type="search" id="issue-search" placeholder="Nombre, manual o código"></label>
+      <label>Manual<select id="issue-book"><option value="">Todos</option></select></label>
+    </div>
+    <p class="results" role="status" id="issue-count"></p>
+    <div id="issue-table"></div>
+    <details class="sub"><summary>Candidatos bloqueados</summary><div id="blocked" class="detail"></div></details>
+  </section>
+  <section id="cobertura" aria-labelledby="coverage-title">
+    <div class="section-head"><h2 id="coverage-title">Cobertura documental</h2></div>
+    <div class="split"><div id="books"></div><details><summary>Categorías del piloto</summary><div id="categories"></div></details></div>
+  </section>
+  <section id="comparacion" aria-labelledby="comparison-title">
+    <div class="section-head"><h2 id="comparison-title">Fases y revisiones</h2></div>
+    <div class="split"><div id="phases"></div><div id="revisions"></div></div>
+    <div id="previous" class="sub"></div>
+  </section>
+  <section id="medidas" aria-labelledby="tests-title">
+    <div class="section-head"><h2 id="tests-title">Regresión, pruebas y rendimiento</h2></div>
+    <div id="regression"></div><div id="performance" class="sub"></div>
+  </section>
+  <section id="controles" aria-labelledby="checks-title">
+    <div class="section-head"><h2 id="checks-title">Comprobaciones</h2></div>
+    <div class="filters">
+      <label>Buscar control o evidencia<input type="search" id="check-search" placeholder="Nombre, ID o palabra clave"></label>
+      <label>Estado<select id="check-status"><option value="">Todos</option></select></label>
+      <label>Gravedad<select id="check-severity"><option value="">Todas</option></select></label>
+      <label>Categoría<select id="check-category"><option value="">Todas</option></select></label>
+      <button id="clear" type="button">Restablecer</button>
+    </div>
+    <p class="results" role="status" id="check-count"></p><div id="check-list"></div>
+  </section>
+</main>
+<script id="audit-data" type="application/json"><!--AUDIT_DATA--></script>
+<script>
+"use strict";
+const element = id => document.getElementById(id);
+const report = JSON.parse(element("audit-data").textContent);
+const data = id => report.checks.find(check => check.id === id)?.actual;
+const number = new Intl.NumberFormat("es-ES");
+const searchKey = value => String(value).normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+const showValue = value => value === null || value === undefined ? "Sin datos" : typeof value === "object" ? JSON.stringify(value, null, 2) : String(value);
+const readableSize = value => value == null ? "Sin medición" : number.format(Math.round(value / 104857.6) / 10) + " MiB";
+const severityNames = {critical: "crítica", high: "alta", medium: "media", low: "baja", informative: "informativa"};
+const labels = {PASS: "Superados", FAIL: "Fallidos", WARNING: "Avisos", SKIPPED: "Omitidos", MANUAL_REVIEW: "Revisión manual"};
+const categories = {creature: "Criatura", spell: "Conjuro", feat: "Dote", background: "Trasfondo", magic_item: "Objeto mágico",
+  equipment: "Equipo", table: "Tabla", weapon: "Arma", armor: "Armadura", tool: "Herramienta"};
+
+function node(tag, value) {
+  const result = document.createElement(tag);
+  if (value !== undefined) result.textContent = value;
+  return result;
+}
+
+function table(target, columns, rows, empty) {
+  if (!rows.length) {
+    target.replaceChildren(node("p", empty));
+    return;
+  }
+  const wrapper = node("div");
+  wrapper.className = "scroll";
+  wrapper.tabIndex = 0;
+  wrapper.setAttribute("role", "region");
+  wrapper.setAttribute("aria-label", columns.join(", "));
+  const sheet = node("table");
+  const header = sheet.createTHead().insertRow();
+  for (const column of columns) {
+    const heading = node("th", column);
+    heading.scope = "col";
+    header.append(heading);
+  }
+  const body = sheet.createTBody();
+  for (const row of rows) {
+    const tr = body.insertRow();
+    for (const value of row) {
+      const td = tr.insertCell();
+      if (value instanceof Node) td.append(value);
+      else td.textContent = value ?? "—";
+    }
+  }
+  wrapper.append(sheet);
+  target.replaceChildren(wrapper);
+}
+
+function options(id, values, names = {}) {
+  const select = element(id);
+  for (const value of values) {
+    const option = node("option", names[value] ?? value);
+    option.value = value;
+    select.append(option);
+  }
+}
+
+function facts(id, pairs) {
+  const entries = pairs.map(([label, value]) => {
+    const line = node("div");
+    line.className = "fact";
+    line.append(node("span", label), node("strong", value));
+    return line;
+  });
+  element(id).replaceChildren(...entries);
+}
+
+const summary = data("DOC-003");
+const critical = data("SEM-002");
+const coverage = data("DOC-001");
+const checkDiagnostics = new Map((data("SEM-003")?.diagnoses ?? []).map(row => [row.issue_id, row]));
+const local = new Map((data("DOC-011") ?? []).map(book => [book.source_id, book.uri]));
+element("dictamen").textContent = report.dictamen;
+if (report.exit_code === 2) element("dictamen").classList.add("critical");
+element("phase").textContent = report.suite + " / " + report.suite_version + " · " + report.git.commit.slice(0, 12);
+element("lede").textContent = critical
+  ? critical.critical_count + " incidencias críticas abiertas afectan a " + critical.candidates_with_critical + " candidatos. La aprobación corresponde al propietario."
+  : "La aprobación de la fase corresponde al propietario.";
+for (const [status, count] of Object.entries(report.summary)) {
+  const group = node("div");
+  const value = node("dd", number.format(count));
+  value.dataset.state = status;
+  group.append(node("dt", labels[status]), value);
+  element("quality").append(group);
+}
+facts("facts", [["Revisión", report.revision?.slice(0, 12) ?? "Sin revisión PDF"], ["Rama", report.git.branch],
+  ["Manuales", coverage ? number.format(Object.keys(coverage).length) : "Sin medición"],
+  ["Candidatos bloqueados", summary ? number.format(summary.blocked.length) : "Sin medición"]]);
+
+const issues = critical?.rows ?? [];
+element("severity").textContent = summary ? Object.entries(summary.severity)
+  .map(([key, count]) => number.format(count) + " " + severityNames[key]).join(" · ") : "";
+options("issue-book", [...new Set(issues.map(row => row.source_id))].sort(), Object.fromEntries(issues.map(row => [row.source_id, row.source_id.toUpperCase()])));
+function pageLink(row) {
+  const label = row.source_id.toUpperCase() + " · " + row.physical;
+  const uri = local.get(row.source_id);
+  if (!uri?.startsWith("file:///")) return node("span", label);
+  const link = node("a", label);
+  link.href = uri + "#page=" + Number(row.physical);
+  link.target = "_blank";
+  link.rel = "noopener";
+  return link;
+}
+function redrawIssues() {
+  const query = searchKey(element("issue-search").value);
+  const manual = element("issue-book").value;
+  const visible = issues.filter(row => (!manual || manual === row.source_id) &&
+    searchKey([row.name, row.code, row.source_id, row.field].join(" ")).includes(query));
+  element("issue-count").textContent = visible.length + " de " + issues.length + " incidencias";
+  table(element("issue-table"), ["Candidato", "Página física", "Código", "Diagnóstico", "Localizador"],
+    visible.map(row => [row.name, pageLink(row), row.code, checkDiagnostics.get(row.issue_id)?.diagnosis ?? "Sin contraste", row.bbox]),
+    critical ? "El filtro no devuelve incidencias." : "El control de incidencias críticas no se ejecutó.");
+}
+element("issue-search").addEventListener("input", redrawIssues);
+element("issue-book").addEventListener("change", redrawIssues);
+redrawIssues();
+table(element("blocked"), ["Candidato", "Página física", "Categoría", "ID"],
+  (summary?.blocked ?? []).map(row => [row.name, pageLink(row), categories[row.category] ?? row.category, row.id]), "Sin candidatos bloqueados en los resultados disponibles.");
+table(element("books"), ["Manual", "Páginas", "Sin procesar", "Candidatos", "Páginas con cotejo pendiente"],
+  Object.entries(coverage ?? {}).map(([manual, row]) => [manual.toUpperCase(), row.read_pages + "/" + row.expected_pages, row.missing.length,
+    row.candidates, (row.classification.illustration_or_scan_pending ?? 0) + (row.classification.vector_or_sparse_pending ?? 0)]), "El control de cobertura no devolvió datos.");
+table(element("categories"), ["Categoría", "Candidatos"], Object.entries(summary?.categories ?? {})
+  .sort((a, b) => b[1] - a[1]).map(([key, value]) => [categories[key] ?? key, value]), "Sin recuentos por categoría.");
+table(element("phases"), ["Suite", "Último dictamen completo"],
+  Object.entries(report.phases).map(([key, value]) => ["AUD-" + key, value?.dictamen ?? "Sin ejecución completa registrada"]));
+table(element("revisions"), ["Revisión", "Candidatos", "Bloqueados", "Críticas"],
+  (data("DOC-010") ?? []).map(row => [row.id.slice(0, 12) + (row.id === report.revision ? " · activa en este informe" : ""), row.candidates, row.blocked, row.critical]),
+  "No hay comparativa de revisiones en el alcance seleccionado.");
+if (report.previous) {
+  table(element("previous"), ["Auditoría anterior", "Dictamen", "Cambios de estado", "Duración anterior"],
+    [[report.previous.run_id, report.previous.dictamen, report.previous.changes.length, report.previous.performance.seconds + " s"]]);
+}
+table(element("regression"), ["Muestra", "Detectados", "Falsos positivos", "Campos correctos antes", "Campos correctos ahora"],
+  Object.entries(report.regression).map(([key, row]) => [key, (row.found ?? 0) + "/" + (row.positive ?? 0), (row.false_positive ?? 0) + "/" + (row.negative ?? 0),
+    row.before_correct === undefined ? "—" : row.before_correct + "/" + row.fields, row.correct + "/" + row.fields]), "Sin casos de regresión ejecutados.");
+const tests = data("TEST-001");
+facts("performance", [["Pruebas", tests ? tests.passed + "/" + tests.total + " superadas" : "Sin registro"],
+  ["Duración", number.format(report.performance.seconds) + " s"],
+  ["Pico de memoria", readableSize(report.performance.peak_bytes)], ["Base SQLite", readableSize(report.performance.database_bytes)]]);
+
+options("check-status", Object.keys(labels), labels);
+options("check-severity", Object.keys(severityNames), severityNames);
+options("check-category", [...new Set(report.checks.map(check => check.category))].sort());
+function redrawChecks() {
+  const term = searchKey(element("check-search").value);
+  const status = element("check-status").value;
+  const severity = element("check-severity").value;
+  const category = element("check-category").value;
+  const visible = report.checks.filter(row => (!status || row.status === status) &&
+    (!severity || row.severity === severity) && (!category || row.category === category) &&
+    searchKey([row.id, row.description, row.evidence, row.explanation].join(" ")).includes(term));
+  element("check-count").textContent = visible.length + " de " + report.checks.length + " comprobaciones";
+  const output = visible.map(row => {
+    const item = node("details");
+    const heading = node("summary");
+    const badge = node("span", row.status);
+    badge.dataset.state = row.status;
+    badge.className = "status";
+    heading.append(badge, document.createTextNode(row.id + " · " + row.description));
+    item.append(heading);
+    item.addEventListener("toggle", () => {
+      if (!item.open || item.children.length > 1) return;
+      const detail = node("div");
+      detail.className = "detail";
+      detail.append(node("p", row.category + " · gravedad " + severityNames[row.severity] + " · " + row.seconds + " s"),
+        node("p", row.explanation || "Evidencia · " + row.evidence), node("h3", "Esperado"), node("pre", showValue(row.expected)),
+        node("h3", "Obtenido"), node("pre", showValue(row.actual)));
+      item.append(detail);
+    });
+    return item;
+  });
+  element("check-list").replaceChildren(...(output.length ? output : [node("p", "Ninguna comprobación coincide con los filtros.")]));
+}
+for (const id of ["check-search", "check-status", "check-severity", "check-category"]) {
+  element(id).addEventListener(id === "check-search" ? "input" : "change", redrawChecks);
+}
+element("clear").addEventListener("click", () => {
+  for (const id of ["check-search", "check-status", "check-severity", "check-category"]) element(id).value = "";
+  redrawChecks();
+  element("check-search").focus();
+});
+redrawChecks();
+</script>
+</body>
+</html>

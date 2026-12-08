@@ -40,6 +40,8 @@ vendor/
 /05_Datos/Fuentes_Externas/Originales/**
 /05_Datos/Fuentes_Externas/Normalizadas/**
 /05_Datos/Informes/Privados/**
+/05_Datos/Auditoria/reports/**
+/05_Datos/Auditoria/baselines/Privados/**
 /05_Datos/Informes/*.json
 /05_Datos/Informes/*_report.csv
 /05_Datos/Informes/catalog_counts.csv

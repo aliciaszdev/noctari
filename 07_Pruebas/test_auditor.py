@@ -1,0 +1,171 @@
+import sqlite3
+import sys
+import tempfile
+import unittest
+from contextlib import closing
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "05_Datos/Auditoria"))
+
+from audit import Audit
+from checks.integrity import row_differences, schema, schema_change
+from checks.queries import execute, scoped_connection, statements
+from checks.regression import match, read_reference
+from checks.repository import private_path
+from core.model import Check, Outcome, decision, readonly, run_check
+from core.reporting import review_sql, short_value
+
+
+class AuditorTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+
+    def create_db(self, filename, script):
+        path = self.root / filename
+        with closing(sqlite3.connect(path)) as db:
+            db.executescript(script)
+        return path
+
+    def test_sql_fails_closed_even_for_writable_cte(self):
+        path = self.create_db("readonly.sqlite", "CREATE TABLE t(id); INSERT INTO t VALUES(1);")
+        before = path.read_bytes()
+        with closing(readonly(path)) as db:
+            expected = {"columns": ["id"], "rows": [[1]]}
+            self.assertEqual(execute(db, "SELECT id FROM t;"), expected)
+            for sql in ("DELETE FROM t;", "PRAGMA query_only=0;", "ATTACH DATABASE 'other.db' AS other;"):
+                with self.assertRaises(ValueError):
+                    execute(db, sql)
+            with self.assertRaises(sqlite3.OperationalError):
+                execute(db, "WITH ids AS (SELECT id FROM t) DELETE FROM t WHERE id IN (SELECT id FROM ids);")
+        self.assertEqual(path.read_bytes(), before)
+
+    def test_historical_query_inventory_has_24_statements(self):
+        path = ROOT / "05_Datos/Validaciones/AUDITORIA_01C2A.sql"
+        queries = list(statements(path.read_text(encoding="utf-8")))
+        self.assertEqual(len(queries), 24)
+        self.assertEqual(queries[-2:], ["PRAGMA integrity_check;", "PRAGMA foreign_key_check;"])
+
+    def test_preservation_detects_both_directions_and_duplicate_multiplicity(self):
+        old = self.create_db("old.sqlite", "CREATE TABLE t(x); INSERT INTO t VALUES(1),(1),(2);")
+        live = self.create_db("live.sqlite", "CREATE TABLE t(x); INSERT INTO t VALUES(1),(3);")
+        with closing(readonly(live)) as db:
+            db.execute("ATTACH DATABASE ? AS baseline", (old.as_uri() + "?mode=ro",))
+            self.assertEqual(row_differences(db, "t", ["x"], unique=False),
+                             {"only_in_baseline": 2, "only_in_database": 2})
+
+    def test_schema_detects_column_view_and_index_changes(self):
+        old = self.create_db("old.sqlite", "CREATE TABLE t(x); CREATE VIEW results AS SELECT x FROM t; CREATE INDEX i ON t(x);")
+        live = self.create_db("live.sqlite", "CREATE TABLE t(x,y); CREATE VIEW results AS SELECT y FROM t; CREATE INDEX i ON t(y);")
+        with closing(readonly(live)) as db:
+            db.execute("ATTACH DATABASE ? AS baseline", (old.as_uri() + "?mode=ro",))
+            diff = schema_change(schema(db, "baseline"), schema(db, "main"))
+            self.assertEqual({r["before"]["type"] for r in diff["changed"]}, {"table", "view", "index"})
+
+    def test_document_views_isolate_revision_manual_and_category(self):
+        path = self.create_db("scope.sqlite", """
+            CREATE TABLE pdf_review_candidate_page(revision_id,source_id,category,id);
+            INSERT INTO pdf_review_candidate_page VALUES('r1','phb','spell','a'),('r1','phb','feat','b'),
+              ('r2','phb','spell','a'),('r1','dmg','spell','c');
+            CREATE TABLE pdf_review_page(revision_id,source_id,page_id);
+            INSERT INTO pdf_review_page VALUES('r1','phb',100),('r2','phb',100),('r1','dmg',200);
+            CREATE TABLE pdf_review_issue(revision_id,candidate_id);
+            INSERT INTO pdf_review_issue VALUES('r1','a'),('r1','b'),('r2','a');
+        """)
+        audit = SimpleNamespace(path=path, args=SimpleNamespace(manual="phb", category="spell"),
+                                revision="r1", document_filter=True)
+        audit.scoped_views = lambda: Audit.scoped_views(audit)
+        with closing(scoped_connection(audit)) as db:
+            self.assertEqual([tuple(r) for r in db.execute("SELECT id FROM pdf_review_candidate_page")], [("a",)])
+            self.assertEqual([tuple(r) for r in db.execute("SELECT * FROM pdf_review_issue")], [("r1", "a")])
+            self.assertEqual([tuple(r) for r in db.execute("SELECT page_id FROM pdf_review_page")], [(100,)])
+
+    def test_checks_report_omissions_and_failures_separately(self):
+        check = Check("A", "A", "Integridad", "high", True, "fixture", lambda: Outcome("FAIL", False))
+        omitted = run_check(check, "quick", [])
+        failed = run_check(check, "full", [])
+        self.assertEqual(omitted["status"], "SKIPPED")
+        self.assertEqual(decision([omitted], False), ("Pendiente de comprobaciones manuales", 3))
+        self.assertEqual(decision([omitted, failed], False), ("Bloqueada", 2))
+        self.assertEqual(decision([dict(failed, severity="low")], False), ("Apta con observaciones", 0))
+
+    def test_reference_is_not_accepted_when_missing_or_changed(self):
+        ctx = SimpleNamespace(references=self.root, policy={
+            "references": {"01C2A": {"file": "local.json", "sha256": "0" * 64, "cases": 1}}
+        })
+        self.assertEqual(read_reference(ctx, "01C2A")[1].status, "SKIPPED")
+        (self.root / "local.json").write_text('{"cases":[]}', encoding="utf-8")
+        reference, result = read_reference(ctx, "01C2A")
+        self.assertIsNone(reference)
+        self.assertEqual(result.status, "FAIL")
+
+    def test_regression_normalization_is_field_specific(self):
+        self.assertTrue(match("0.5", "equals", "1/2", "challenge_rating"))
+        self.assertFalse(match("3.0", "equals", "3", "duration"))
+        self.assertFalse(match("[nstantáneo", "equals", "Instantáneo"))
+        self.assertTrue(match([{"action": "Mordisco"}], "has", "mordisco"))
+        self.assertFalse(match(True, "equals", 1))
+
+    def test_review_sql_retains_rows_but_redacts_prose(self):
+        sensitive = "Capítulo privado <script>Texto extenso</script>"
+        report = {"checks": [{"id": "01C2A-SQL-06", "description": "fixture", "status": "PASS", "seconds": 0.1,
+                             "expected": [], "actual": {"columns": ["physical", "raw"], "row_count": 1,
+                                                        "rows": [[19, sensitive]]}}]}
+        external = "\n".join(review_sql(report))
+        self.assertIn("| 19 |", external)
+        self.assertIn("1 filas obtenidas", external)
+        self.assertNotIn(sensitive, external)
+        self.assertEqual(short_value("2d8+4"), "2d8+4")
+
+    def test_private_paths_include_generated_formats_and_protect_bibliography_exception(self):
+        self.assertTrue(private_path("05_Datos/Auditoria/reports/run/audit.json"))
+        self.assertTrue(private_path("X/AUDIT_REVIEW_01C2A.md"))
+        self.assertTrue(private_path("05_Datos/backups/copy.sqlite"))
+        self.assertFalse(private_path("05_Datos/Informes/pending_manuals.csv"))
+        self.assertFalse(private_path("05_Datos/Auditoria/templates/panel.html"))
+
+    def test_selective_cache_invalidation(self):
+        sys.path.insert(0, str(ROOT / "05_Datos/Importadores"))
+        import pymupdf
+        import pdf_stage
+        from common import connect, migrate, register
+
+        books = {}
+        for manual in ("phb", "dmg"):
+            path = self.root / f"{manual}.pdf"
+            with pymupdf.open() as pdf:
+                page = pdf.new_page(width=400, height=500)
+                page.insert_text((44, 58), f"Referencia sintética {manual}")
+                pdf.save(path)
+            books[manual] = {"id": manual, "page_offset": None}, path, None
+
+        def selected_manuals(_, selected):
+            return (data for key, data in books.items() if not selected or key in selected)
+
+        def recipes(db):
+            return {r[0]: tuple(r[1:]) for r in db.execute("""SELECT d.source_id,r.fingerprint,r.run_id,r.candidate_count
+                FROM pdf_recipe r JOIN pdf_document d ON d.id=r.document_id""")}
+
+        path = self.root / "isolated.sqlite"
+        with closing(connect(path)) as db, patch.multiple(
+                pdf_stage, ROOT=self.root, manuals=selected_manuals, PILOT={key: [(1, 1)] for key in books}):
+            migrate(db)
+            with db:
+                register(db)
+            first = pdf_stage.run(db, path, "pilot", report_folder=self.root)
+            before = recipes(db)
+            with patch.object(pdf_stage, "PILOT_QUALITY", "synthetic_change"):
+                selective = pdf_stage.run(db, path, "pilot", ("phb",), report_folder=self.root)
+                changed = recipes(db)
+                repeat = pdf_stage.run(db, path, "pilot", ("phb",), report_folder=self.root)
+            self.assertEqual(set(first["documents"]), {"phb", "dmg"})
+            self.assertEqual(set(selective["documents"]), {"phb"})
+            self.assertEqual(selective["documents"]["phb"]["cached_pages"], 1)
+            self.assertFalse(selective["documents"]["phb"]["specialized"]["cached"])
+            self.assertNotEqual(before["phb"], changed["phb"])
+            self.assertEqual(before["dmg"], changed["dmg"])
+            self.assertTrue(repeat["documents"]["phb"]["specialized"]["cached"])
+            self.assertEqual(changed, recipes(db))
