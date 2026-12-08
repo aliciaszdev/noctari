@@ -1,0 +1,43 @@
+# Operación del compendio
+
+Usa los comandos de PowerShell del [README](../README.md) para crear el entorno. En los ejemplos, `$python` designa el ejecutable del entorno y `$noctari` el script.
+
+| Comando | Resultado |
+|---|---|
+| `register` y `migrate` | Instalan el esquema registrado y las definiciones de fuentes. |
+| `download [fuentes] [--open5e]` | Descarga los originales permitidos con hash y sello de adquisición. Los JSON de GitHub se fijan por commit. |
+| `inventory` o `extract` | Localiza PDF, calcula su hash, inventaría páginas, marcadores, tablas candidatas, capítulos y cabeceras. |
+| `extract --ocr` | Usa PyMuPDF con Tesseract y los idiomas `spa` y `eng` instalados en el equipo. |
+| `extract --windows-ocr` | Aplica el OCR local de Windows en español a páginas con texto escaso. Invoca el script del proyecto en un proceso temporal de PowerShell con la política de ejecución de ese proceso ajustada. |
+| `normalize` | Genera lotes de preparación y simula la aplicación en una copia temporal. |
+| `import [fuentes]` | Importa lotes por fuente y registra incidencias e historial. La importación sin argumentos procesa el conjunto local. |
+| `import --dry-run` | Simula con una copia temporal de la base y deja intactos la base y el registro de importación. |
+| `update` | Reaplica el flujo de importación a los originales y extracciones disponibles. |
+| `rebuild` | Compila un SQLite temporal, lo valida y conserva un backup antes de promover la base reconstruida. |
+| `validate` y `report` | Ejecutan las comprobaciones y generan recuentos, cobertura, incidencias, historial y resultados de rendimiento. |
+| `search "texto" --lang es --limit 30 --offset 0` | Consulta por palabras en español, inglés o ambos. FTS5 también indexa descripciones disponibles. |
+
+Para registrar un nuevo PDF, usa un ID en `Esquemas/manuals.json` y una fuente del mismo ID en `Esquemas/sources.json`. Confirma la edición, el desplazamiento de páginas y la licencia antes de extraerlo. Conserva una edición distinta con un identificador y regla de detección propios. Los extractores de tablas específicos de una edición deben verificar encabezados y dimensiones.
+
+## Copia y restauración
+
+```powershell
+& $python -X utf8 $noctari backup "05_Datos/Backups/compendio-0.1.0.sqlite"
+& $python -X utf8 $noctari --db "05_Datos/Backups/restaurado.sqlite" restore "05_Datos/Backups/compendio-0.1.0.sqlite"
+& $python -X utf8 $noctari --db "05_Datos/Backups/restaurado.sqlite" validate
+```
+
+La restauración exige un destino nuevo. Para activar una copia validada, cierra DBeaver y cualquier conexión de escritura y conserva la anterior antes del cambio. Para actualizar una descarga fija, registra el nuevo commit en el manifiesto y archiva los originales previos en un directorio con versión. Los cambios de contenido en una URL se notifican antes de reemplazar un original.
+
+En DBeaver se puede consultar `current_entity` para nombres preferidos, `entity_version` para los perfiles de cada fuente y `field_evidence` para campos y localizadores. Las relaciones y acciones se consultan por `version_id`. `Esquemas/schema.sql` es un espejo de la migración inicial.
+
+```sql
+SELECT e.name_es, e.name_en, v.source_id, s.level, s.range_text, v.page_printed
+FROM current_entity e
+JOIN entity_version v ON v.entity_id = e.id AND v.active
+JOIN spell s ON s.version_id = v.id
+WHERE e.id = 'spell:misty-step'
+ORDER BY v.source_id;
+```
+
+El informe legible de la compilación se genera en `Informes/RESULTADOS_LOCALES.md`. El comando `07_Pruebas/run_tests.py` registra los resultados de la suite local para que `report` los incorpore.

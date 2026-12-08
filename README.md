@@ -1,0 +1,30 @@
+# Noctari
+
+Compendio local y bilingüe para dirigir partidas con D&D quinta edición de 2014. La versión de desarrollo del compendio es **0.1.0**.
+
+La base se abre en DBeaver como SQLite en `05_Datos/Compendio/noctari_compendium.sqlite`. Las fichas conservan versiones, idioma, procedencia y estado de revisión. La aplicación futura podrá seleccionar fuentes por campaña.
+
+## Windows
+
+Desde la raíz, con Python 3.11 y PowerShell:
+
+```powershell
+py -3.11 -m venv .venv
+$python = ".venv/Scripts/python.exe"
+& $python -m pip install -r requirements.txt
+$noctari = "05_Datos/Importadores/noctari.py"
+& $python -X utf8 $noctari download --open5e
+& $python -X utf8 $noctari extract
+& $python -X utf8 $noctari rebuild
+& $python -X utf8 $noctari search "Paso brumoso" --lang es
+& $python -X utf8 $noctari validate
+& $python -X utf8 -m unittest discover -s 07_Pruebas -v
+```
+
+La adquisición requiere red. Con los originales en el almacén, la extracción, compilación, validación y consulta funcionan offline. Coloca los manuales autorizados en `04_Recursos/01_Manuales` para incorporar la capa documental local. La base, los originales y los informes derivados se generan localmente.
+
+- [Operaciones de datos](05_Datos/README.md)
+- [Arquitectura](01_Documentacion/Arquitectura/COMPENDIUM.md)
+- [Informe de resultados](01_Documentacion/Auditorias/FASE_01_RESULTADOS.md)
+- [Estado y reanudación](01_Documentacion/ESTADO.md)
+- [Atribuciones y licencias](09_Licencias/ATRIBUCIONES.md)
