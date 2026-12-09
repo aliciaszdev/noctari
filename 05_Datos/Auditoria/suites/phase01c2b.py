@@ -23,7 +23,7 @@ def metrics(db, revision):
 
 
 def compare(ctx):
-    parent = ctx.policy["01c2b"]["parent_revision"]
+    parent = ctx.config["previous_revision"] if ctx.closure else ctx.policy["01c2b"]["parent_revision"]
     before, after = metrics(ctx.main,parent), metrics(ctx.main,ctx.revision)
     return Outcome("EXECUTED", {"parent":parent,"current":ctx.revision,"before":before,"after":after,
                                 "delta":{key:after[key]-val for key,val in before.items() if isinstance(val,int)}})
@@ -68,8 +68,9 @@ def critical_transitions(ctx):
 
 
 def cache_trace(ctx):
-    report = read_json(DATA/"Informes/phase01c2b_publication.json")
-    folder = DATA/"Informes/Privados/01c2b_cache"
+    prefix = "phase01c2b_final" if ctx.closure else "phase01c2b"
+    report = read_json(DATA/"Informes"/f"{prefix}_publication.json")
+    folder = DATA/"Informes/Privados"/("01c2b_final_cache" if ctx.closure else "01c2b_cache")
     iterations = []
     for file in sorted(folder.glob("iteration-*.json")):
         value = read_json(file)

@@ -9,7 +9,9 @@ from phase01c2a import copy_review, layout_key, summary
 
 
 PARENT = "be658a5ad6f945cb9a27a81180161691b6ff10101f06819f013088230d5abac8"
+BEFORE_CLOSURE = "e264850a3d35d63086d499fa572db3dc04c9d64734829be64ce25cb23e2ff5da"
 MANUALS = ("phb", "mm", "mpmm", "xge", "tce")
+CLOSURE_MANUALS = ("dmg","mpmm","tce")
 BOOKS = {*MANUALS, "dmg"}
 
 
@@ -41,17 +43,19 @@ def compare_to_backup(db, baseline):
         db.execute("DETACH DATABASE qc_prior")
 
 
-def execute(db,path,baseline,*,selected=MANUALS,work_only=False):
-    folder = REPORTS/"Privados"/"01c2b_cache"
+def execute(db,path,baseline,*,selected=MANUALS,work_only=False,closure=False):
+    folder = REPORTS/"Privados"/("01c2b_final_cache" if closure else "01c2b_cache")
     folder.mkdir(parents=True,exist_ok=True)
     if path.resolve()==baseline.resolve():
         raise ValueError("Se necesita una copia independiente y anterior a 01C.2B.")
+    expected_parent = BEFORE_CLOSURE if closure else PARENT
     with closing(connect(baseline,readonly=True)) as old:
         parent = old.execute("SELECT id,baseline_sha FROM pdf_revision ORDER BY created DESC,id DESC LIMIT 1").fetchone()
-        if parent is None or parent["id"]!=PARENT or old.execute("PRAGMA integrity_check").fetchone()[0]!="ok":
-            raise ValueError("El respaldo no corresponde a la revisión íntegra de 01C.2A.")
+        if (parent is None or parent["id"]!=expected_parent or old.execute("PRAGMA integrity_check").fetchone()[0]!="ok"
+                or old.execute("PRAGMA foreign_key_check").fetchone()):
+            raise ValueError("El respaldo no corresponde a la revisión íntegra de partida.")
     baseline_sha = sha(baseline)
-    prior_cache = REPORTS/"Privados"/"01c2a_cache"/(parent["baseline_sha"][:12]+".sqlite")
+    prior_cache = REPORTS/"Privados"/("01c2b_cache" if closure else "01c2a_cache")/(parent["baseline_sha"][:12]+".sqlite")
     cache = folder/(baseline_sha[:12]+".sqlite")
     visual_path = REPORTS/"phase01c2b_visual_cells_v2.json"
     observations = decode(visual_path)
@@ -59,6 +63,8 @@ def execute(db,path,baseline,*,selected=MANUALS,work_only=False):
     recipe_tag = digest([sha(DATA/"Importadores"/leaf) for leaf in files]+[sha(visual_path)])
     versions = {**VERSIONS,"pilot":PILOT_QUALITY,"validator":VALIDATOR_VERSION,"phase":"01C2B",
                 "recipe_inputs":recipe_tag}
+    if closure:
+        versions["stage"] = "closure"
     with extraction_lock(path):
         if not cache.exists():
             seed = prior_cache if prior_cache.exists() else baseline
@@ -73,11 +79,11 @@ def execute(db,path,baseline,*,selected=MANUALS,work_only=False):
             layout = layout_key(work,performance["run"])
             if set(after)!=BOOKS:
                 raise ValueError("Falta al menos un manual en la revisión de preparación.")
-            version_key = digest([baseline_sha,PARENT,versions,layout,after])
+            version_key = digest([baseline_sha,expected_parent,versions,layout,after])
             candidates = list(inspect(work,layout_key=layout))
         recipe_delta = {sid: {"before":before.get(sid),"after":value} for sid,value in after.items()
                         if before.get(sid)!=value}
-        report = {"revision":version_key,"parent_revision":PARENT,"performance":performance,
+        report = {"revision":version_key,"parent_revision":expected_parent,"performance":performance,
                   "after":summary(candidates),"baseline_sha":baseline_sha,"cache":cache.name,"selected":list(selected),
                   "recipes_before":before,"recipes_after":after,"recipe_delta":recipe_delta,"published_locally":False}
         if not work_only:
@@ -88,7 +94,8 @@ def execute(db,path,baseline,*,selected=MANUALS,work_only=False):
             report["preservation"] = compare_to_backup(db,baseline)
             if any(report["preservation"].values()):
                 raise RuntimeError("Falló la conservación histórica tras guardar la revisión.")
-        name = "phase01c2b_work.json" if work_only else "phase01c2b_publication.json"
+        prefix = "phase01c2b_final" if closure else "phase01c2b"
+        name = f"{prefix}_work.json" if work_only else f"{prefix}_publication.json"
         write_json(REPORTS/name,report)
         write_json(folder/f"iteration-{performance['run']}.json",report)
         report["ok"] = True

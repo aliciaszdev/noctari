@@ -12,7 +12,7 @@ from manual_review import (
 from pdf_layout import body_lines, paragraphs
 from pdf_text_review import clean_title, distance_mentions, normalize_operands, semantic_mentions
 
-VERSION = "1.2"
+VERSION = "1.3"
 HEADER = {"tiempo de lanzamiento":"casting_time","alcance":"range","componentes":"components","duracion":"duration"}
 FORMULA = re.compile(r"(?<![\w\d])(?:[1-9]\d*)\s*d\s*(?:[1-9]\d*)(?:\s*[+−-]\s*\d+)?(?![\w\d])",re.I)
 BROKEN_DIE = re.compile(r"\b(?:[lI][dD]\s*\d+|\d+[dD][lI][oO]|[lI]\s*d\s*[lI][oO])\b")
@@ -20,7 +20,8 @@ SCHOOL = dict(zip(("abjuracion","adivinacion","conjuracion","encantamiento","evo
                   ("abjuration","divination","conjuration","enchantment","evocation","illusion","necromancy","transmutation")))
 ARMOR = re.compile(r"^clase de armadura\s*[:.]?\s*(\d+)(.*)",re.I)
 HEALTH = re.compile(r"^puntos de golpe\s*[:.]?\s*(\d+)(.*)",re.I)
-CHALLENGE = re.compile(r"^desaf[ií]o\s*[:.]?\s*(\d+(?:\s*/\s*\d+)?)(?:\s*[(\[]([\d .]+)\s*PX)?",re.I)
+CHALLENGE = re.compile(r"^(desaf[iíl1t]o)\s*[:.]?\s*(\d[\d \tOo]*(?:/\s*\d+)?)(?=\s*(?:[(\[]|$|bonificador\b))"
+                       r"(?:\s*[(\[]([\d .]+)\s*PX)?",re.I)
 SCORE = re.compile(r"(?<!\d)([1-9](?:[ \t]*\d)?)\s*[(\[{]\s*([+−–-]\s*[\dOo]+)\s*[)\]}]")
 ATTACK_LINE = re.compile(r"^(?:ataque (?:con|de) (?:arma|conjuro)\b|[+−-]\d+\s+a impactar\b)", re.I)
 GENERAL = {
@@ -66,8 +67,8 @@ def same_region(a,b):
     return a.physical==b.physical and a.region==b.region
 
 
-def adjoining(a,b):
-    return same_region(a,b) and abs(a.x-b.x)<=14 and 0<=b.y-a.y<=max(a.size,b.size)*1.75
+def adjoining(a,b,*,spacing=1.75):
+    return same_region(a,b) and abs(a.x-b.x)<=14 and 0<=b.y-a.y<=max(a.size,b.size)*spacing
 
 
 def title_before(rows,end):
@@ -220,9 +221,14 @@ def span_body(rows,start,end,limit=115,*,trusted_edges=(),nested_headings=()):
 def find_spells(rows):
     for i,b in enumerate(rows):
         lead,_,_ = b.text.partition(":")
-        if normalized(lead)!="tiempo de lanzamiento" or i<2 or not adjoining(rows[i-1],b):
+        if normalized(lead)!="tiempo de lanzamiento" or i<2:
             continue
         tier = rows[i-1]
+        # A wider type gap is accepted only with the next aligned, labelled header field.
+        has_range = (i+1<len(rows) and normalized(rows[i+1].text.partition(":")[0]) in ("alcance","ajcance")
+                     and ":" in rows[i+1].text and adjoining(b,rows[i+1]))
+        if not adjoining(tier,b,spacing=2 if has_range else 1.75):
+            continue
         school = re.search(SPELL_SCHOOL,tier.text,re.I)
         tier_text = re.sub(r"\bnive[/I]\s+(?=[1-9])","nivel ",tier.text,flags=re.I)
         level = re.search(r"\bnivel\s*([1-9])\b|\b([1-9])(?:[º°o.]|\s)*\s*nivel\b",tier_text,re.I)
@@ -247,7 +253,11 @@ def spells(rows,stops=(),*,source=""):
         while cursor<min(len(rows),i+16) and same_region(rows[cursor],rows[i]):
             line = rows[cursor]
             head,colon,value = line.text.partition(":")
-            field_name = HEADER.get(normalized(head))
+            label = normalized(head)
+            field_name = HEADER.get(label)
+            if label=="ajcance" and current=="casting_time" and colon:
+                field_name = "range"
+                item.add("range_label_original",head,[line],"found")
             if colon and field_name:
                 current = field_name
                 group[current] = [(line,value.strip())]
@@ -371,7 +381,9 @@ def creatures(rows,stops=(),*,source=""):
         armor = ARMOR.match(rows[i].text)
         raw_hp = HEALTH.match(hp.text)
         scaled = any(re.search(r"nivel del conjuro|solo tierra|solo aire",b.text,re.I) for b in (rows[i],hp))
-        object_type = normalized(subtype.text).startswith(("objeto ","maquina "))
+        size_marker = SIZE.search(subtype.text)
+        object_type = bool(size_marker and
+                           normalized(subtype.text[:size_marker.start()]).replace(" ","") in ("objeto","maquina"))
         item = make("summon" if scaled else "equipment" if object_type else "creature",title,
                     "component" if scaled else "entity")
         subtitle_lines = [b for b in rows[first+len(title):i] if same_region(b,subtype)
@@ -440,12 +452,17 @@ def creatures(rows,stops=(),*,source=""):
                         item.add("passive_perception",int(passive[1]),[b],"structured")
             found = CHALLENGE.match(b.text)
             if found:
-                number = re.sub(r"\s","",found[1])
+                observed = re.sub(r"\s","",found[2])
+                number = observed.translate(str.maketrans("Oo","00"))
                 numerator,slash,denominator = number.partition("/")
                 if not slash or int(denominator)>0:
                     item.add("challenge_rating",int(numerator)/int(denominator or "1"),[b],"structured")
-                if found[2]:
-                    item.add("xp",int(re.sub(r"\D","",found[2])),[b],"structured")
+                if found[3]:
+                    item.add("xp",int(re.sub(r"\D","",found[3])),[b],"structured")
+                if normalized(found[1])!="desafio":
+                    item.add("challenge_label_original",found[1],[b],"found")
+                if number!=found[2].strip():
+                    item.add("challenge_operand_original",found[2].strip(),[b],"found")
                 in_actions = True
                 continue
             if bonus := re.search(r"bonificador por competencia\s*:\s*[+]?(\d+)\b",b.text,re.I):

@@ -3,6 +3,12 @@
   "repository": "https://github.com/aliciaszdev/noctari.git",
   "01c2b": {
     "version": "1.1.0",
+    "closure": {
+      "version": "1.2.0",
+      "previous_revision": "e264850a3d35d63086d499fa572db3dc04c9d64734829be64ce25cb23e2ff5da",
+      "baseline": "antes-cierre-01c2b.sqlite",
+      "baseline_sha": "12ec8b60a25911e2646588ec138c748588f91bb5e96247a03fd9cf52cc3df0d8"
+    },
     "auditor_parent": "49631d48b5f69722731767f11021d1fecfbc6f13",
     "parent_revision": "be658a5ad6f945cb9a27a81180161691b6ff10101f06819f013088230d5abac8",
     "reference": {"file":"phase01c2b_holdout_v1.json","sha256":"f1578da3890a995f990ebdf0160169ec00fddb64887fa68966c9f780a8097915","cases":93},

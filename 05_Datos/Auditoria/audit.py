@@ -12,7 +12,7 @@ from time import perf_counter
 from checks import documentary, integrity, performance, queries, regression, repository, semantics
 from core.model import AUDITOR, DATA, ROOT, SEVERITIES, STATES, Check, Outcome, decision, readonly, read_json, run_check
 from core.reporting import render
-from suites import historical, phase01c2b
+from suites import closure01c2b, historical, phase01c2b
 
 
 PHASES = ("01", "01B", "01C1", "01C2", "01C2A", "01C2B")
@@ -65,6 +65,14 @@ class Audit:
         self.git = repository.repository()
         self.main = stack.enter_context(closing(readonly(self.path)))
         self.revision = self.select_revision()
+        self.closure = bool(self.revision and self.main.execute(
+            "SELECT json_extract(versions,'$.stage') FROM pdf_revision WHERE id=?",(self.revision,)
+        ).fetchone()[0]=="closure")
+        if self.closure:
+            self.config = self.config | self.policy["01c2b"]["closure"]
+            self.baseline = args.baseline or DATA/"Backups"/self.config["baseline"]
+            if self.path.resolve()==self.baseline.resolve():
+                raise ValueError("La revisión de cierre requiere un respaldo independiente.")
         self.document_filter = bool(args.manual or args.category)
         self.sql = None
         if self.config["schema"] < 5 and self.document_filter:
@@ -151,6 +159,8 @@ class Audit:
                         "Cada ID con un enunciado y evidencia", "MATRIZ_C2_011_072.md", self.matrix)
         if self.phase=="01C2B":
             yield from phase01c2b.checks(self,results)
+        if self.closure:
+            yield from closure01c2b.checks(self,results)
         yield from performance.checks(self, results)
         yield from repository.checks(self)
 
@@ -175,8 +185,10 @@ class Audit:
         verdict, code = decision(results, bool(self.mode != "full" or self.document_filter or self.args.severity))
         scope = {"mode": self.mode, "manual": self.args.manual, "category": self.args.category,
                  "severity": sorted(set(self.args.severity))}
-        version = self.policy["01c2b"]["version"] if self.phase=="01C2B" else self.policy["version"]
+        version = self.config["version"] if self.closure else (
+            self.policy["01c2b"]["version"] if self.phase=="01C2B" else self.policy["version"])
         return {"schema": 1, "suite_version": version, "phase": self.phase, "suite": f"AUD-{self.phase}",
+                "closure":self.closure,
                 "created_utc": at.isoformat(), "run_id": at.strftime("%Y%m%dT%H%M%S.%fZ"), "scope": scope,
                 "revision": self.revision, "database": str(self.path.resolve()),
                 "baseline": str(self.baseline.resolve()) if self.baseline else None,

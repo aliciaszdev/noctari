@@ -11,6 +11,6 @@ El catálogo de desarrollo **0.3.0** conserva la reconciliación de 01C.1. La fa
 
 ## Reanudación
 
-1. Ejecutar `& .venv/Scripts/python.exe -X utf8 05_Datos/Auditoria/audit.py --phase 01C2B --mode full --run-tests` y abrir `audit.html`. La [revisión 01C.2B](Auditorias/FASE_01C2B_RESOLUCION.md) conserva una crítica abierta y permanece bloqueada.
+1. Ejecutar `& .venv/Scripts/python.exe -X utf8 05_Datos/Auditoria/audit.py --phase 01C2B --mode full --run-tests` y abrir `audit.html`. El [cierre de 01C.2B](Auditorias/CIERRE_01C2B.md) conserva una crítica editorial abierta.
 2. Los [comandos locales](../05_Datos/README.md) permiten repetir la extracción y comprobar sus revisiones y evidencias.
-3. La cola de 01C.2B localiza el par de Fuerza del Inquisidor drow y el conjuro ausente. El avance a 01C.3 requiere la validación expresa del propietario.
+3. La cola de cierre localiza la celda de Fuerza que requiere una decisión editorial. La [propuesta de 01C.3](Auditorias/PROPUESTA_01C3.md) queda pendiente de autorización expresa.

@@ -131,7 +131,10 @@ def executive(report):
         table(("Estado", "Controles"), report["summary"].items()), "",
     ]
     if critical := get(report, "SEM-002"):
-        lines += [f"{critical['critical_count']} incidencias críticas abiertas en {critical['candidates_with_critical']} candidatos. "
+        count, candidates = critical["critical_count"],critical["candidates_with_critical"]
+        findings = "incidencia crítica abierta" if count==1 else "incidencias críticas abiertas"
+        unit = "candidato" if candidates==1 else "candidatos"
+        lines += [f"{count} {findings} en {candidates} {unit}. "
                   f"{len(critical['critical_candidates_without_block'])} candidatos con crítica abierta sin bloqueo.", ""]
     lines += ["El propietario decide la aprobación y el avance de fase.", ""]
     return lines
@@ -243,8 +246,9 @@ def markdown(report, *, external=False):
     lines += critical_table(report) + evaluations(report, external) + limitations(report)
     if report["phase"]=="01C2B":
         if measured := get(report,"B-CMP-001"):
-            lines += ["## Comparativa medida con 01C.2A", "",
-                      table(("Indicador","01C.2A","01C.2B","Variación"),
+            before = "01C.2B anterior" if report.get("closure") else "01C.2A"
+            lines += [f"## Comparativa medida con {before}", "",
+                      table(("Indicador",before,"01C.2B actual","Variación"),
                             ((key,measured["before"][key],measured["after"][key],difference)
                              for key,difference in measured["delta"].items())), ""]
             lines += ["Las 49 páginas históricas tenían cero caracteres nativos. Las 61 de la revisión incluyen otras "
@@ -258,6 +262,12 @@ def markdown(report, *, external=False):
         if queue := report.get("manual_queue"):
             lines += ["## Cola de revisión", "",
                       f"{len(queue)} localizadores concretos. Los recortes renderizados se guardan en la carpeta local del informe.", ""]
+            if report.get("closure"):
+                lines += [table(("Caso","Manual y página física","Campo","Lectura","Decisión"),
+                               ((r["name"],f"{r['source_id']} {r['physical']}",r.get("field"),
+                                 short_value(r["observed"]),r.get("decision")) for r in queue)),""]
+    if report.get("closure"):
+        lines += closure_summary(report,external)
     lines += ["## Git y conservación", "",
               table(("Control", "Estado", "Resultado"),
                     ((r["id"], r["status"], r["actual"]) for r in report["checks"]
@@ -269,6 +279,51 @@ def markdown(report, *, external=False):
     if external:
         lines += review_sql(report)
     return "\n".join(lines)
+
+
+def closure_summary(report, external):
+    lines = ["## Validación de perfiles y campos", "",
+             "La muestra de regresión evalúa campos concretos. La puerta de calidad examina además el estado de preparación, "
+             "la completitud, el contraste, la identidad y las dependencias de cada perfil.", ""]
+    if quality := get(report,"CLOSE-004"):
+        summary = quality["summary"]
+        lines += [f"**Aptos para incorporación:** {summary['incorporation'].get('eligible',0)}. "
+                  f"**Candidatos con hallazgos altos:** {summary['high_candidates']}.",""]
+        lines += [table(("Dimensión","Estado o motivo","Total"),
+                        ((key,label,count) for key,group in summary.items() if isinstance(group,dict)
+                         for label,count in sorted(group.items()))),""]
+    if priority := get(report,"CLOSE-005"):
+        lines += ["### Perfiles prioritarios","",
+                  table(("Candidato","Manual y página física","Categoría","Campos pendientes","Hallazgos"),
+                        ((r["name"],f"{r['source_id']} {r['physical']}",r["category"],r["critical_fields_missing"],
+                          [[i["code"],i["field"]] for i in r["severe_issues"]]) for r in priority["priority"])),""]
+    if records := get(report,"DOC-002"):
+        distribution = Counter(row.get("visual_status","sin cotejo") for row in records)
+        lines += ["## Capa de clasificación visual","",
+                  "DOC-002 verifica las anotaciones locales mediante ejemplar, página y huella. "
+                  "La clasificación automática de la revisión permanece disponible para reproducir el diagnóstico.", "",
+                  table(("Clasificación visual","Páginas"),sorted(distribution.items())),""]
+        if external:
+            lines += [table(("Manual","Física","Automática","Visual","Revisión de la anotación"),
+                            ((r["source_id"],r["physical"],r["classification"],r.get("visual_status"),
+                              r.get("visual_review_revision")) for r in records)),""]
+    if matrix := get(report,"C2-MATRIX"):
+        pending = [row for row in matrix if row["state"]!="Verificado"]
+        lines += ["## Matriz original", "", f"{len(pending)} de {len(matrix)} controles conservan un cotejo o capacidad pendiente.",
+                  "", table(("ID","Estado","Control"),((r["id"],r["state"],r.get("regression")) for r in pending)),""]
+    if outcome := get(report,"CLOSE-002"):
+        lines += ["## Cotejos de cierre","",
+                  "El ejemplar impreso conserva la contradicción de Fuerza. El Desafío 14 se verificó en el PDF y "
+                  "en el [catálogo oficial de D&D Beyond](https://www.dndbeyond.com/monsters?ampfilter-resistance=14&filter-type=0&page=47).",
+                  "",table(("Campo","Obtenido","Esperado"),((key,value,outcome["expected"][key])
+                          for key,value in outcome["observed"].items())),""]
+    if spells := get(report,"CLOSE-001"):
+        lines += [table(("Página física TCE","Conjuros inventariados"),spells["inventory"].items()),""]
+    if segments := get(report,"CLOSE-003"):
+        lines += [table(("Tabla","Página física PHB","Propietario","Filas por segmento","Tiradas"),
+                        ((g["name"],g["physical"],s["owner"],s["rows"],s["rolls"])
+                         for g in segments for s in g["segments"])),""]
+    return lines
 
 
 def render(report, output_format):
@@ -286,13 +341,15 @@ def render(report, output_format):
         artifacts["PRUEBAS_01C2B.json"] = json_text({"runner":get(report,"TEST-001"),"muestras":report["regression"]},2)+"\n"
         artifacts["RENDIMIENTO_01C2B.json"] = json_text({"auditoria_actual":report["performance"],
             "consultas_actuales":get(report,"PER-001"),"trazas_extraccion_local":get(report,"B-CMP-004")},2)+"\n"
-        artifacts["COMPARATIVA_01C2A_01C2B.json"] = json_text(get(report,"B-CMP-001"),2)+"\n"
+        comparison_file = "COMPARATIVA_01C2B_FINAL.json" if report.get("closure") else "COMPARATIVA_01C2A_01C2B.json"
+        artifacts[comparison_file] = json_text(get(report,"B-CMP-001"),2)+"\n"
     if "json" in selected:
         artifacts["audit.json"] = json_text(report, 2) + "\n"
     if "md" in selected:
         artifacts["audit.md"] = markdown(report)
         if report["phase"] in ("01C2A","01C2B"):
-            artifacts[f"AUDIT_REVIEW_{report['phase']}.md"] = markdown(report, external=True)
+            suffix = "_FINAL" if report.get("closure") else ""
+            artifacts[f"AUDIT_REVIEW_{report['phase']}{suffix}.md"] = markdown(report, external=True)
     if "html" in selected:
         template = (AUDITOR / "templates/panel.html").read_text(encoding="utf-8")
         # Los datos locales pueden contener HTML. El documento los trata como texto.

@@ -2,6 +2,11 @@
 
 Repositorio oficial [aliciaszdev/noctari](https://github.com/aliciaszdev/noctari).
 
+## Cierre de 01C.2B · 2026-12-09 · desarrollo
+
+- Recuperación de Látigo mental de Tasha, del inventario de conjuros contiguo y de los desafíos de MPMM con glifos deformados.
+- Auditor 1.2 con puerta de calidad por perfil, campo y dependencia, cotejo de segmentos de tabla y paquete final. La contradicción impresa del Inquisidor drow sigue bloqueada.
+
 ## Fase 01C.2B · 2026-12-08 · desarrollo
 
 - Resolución de 24 críticas documentales, clasificación de las 67 celdas históricas pendientes y recuperación de progresiones. Se conserva una contradicción impresa con bloqueo.

@@ -70,14 +70,21 @@ class DocumentAudit:
             return Outcome("MANUAL_REVIEW",rows,"Clasificación visual local ausente o con huella diferente.")
         review = read_json(private)
         annotations = {(page["source_id"],page["physical"],page["digest"]):page for page in review["pages"]}
+        original = {}
+        if self.ctx.closure and review["revision"]==self.ctx.config["previous_revision"]:
+            original = {(r["source_id"],r["physical"],r["digest"]):(r["classification"],r["flags"]) for r in
+                        records(self.ctx.main,"SELECT source_id,physical,digest,classification,flags FROM pdf_review_page "
+                                "WHERE revision_id=?",(review["revision"],))}
         for row in rows:
-            page = annotations.get((row["source_id"],row["physical"],row["digest"]))
-            if page and review["revision"]==self.ctx.revision:
-                row.update(visual_status=page["visual_status"],visual_evidence=page["visual_evidence"])
+            key = row["source_id"],row["physical"],row["digest"]
+            page = annotations.get(key)
+            if page and (review["revision"]==self.ctx.revision or original.get(key)==(row["classification"],row["flags"])):
+                row.update(visual_status=page["visual_status"],visual_evidence=page["visual_evidence"],
+                           visual_review_revision=review["revision"])
         pending = sum(not bool(row.get("visual_status")) for row in rows)
         return Outcome("MANUAL_REVIEW" if pending else "PASS",rows,
                        f"{pending} páginas sin clasificación visual corroborada." if pending else
-                       f"{len(rows)} páginas cotejadas por ejemplar y página física.")
+                       f"{len(rows)} páginas cotejadas por ejemplar y página física. La clasificación visual es una capa adicional.")
 
     def local_sources(self):
         manual_root = (ROOT / "04_Recursos/01_Manuales").resolve()

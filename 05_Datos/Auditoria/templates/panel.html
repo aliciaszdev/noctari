@@ -99,6 +99,7 @@
     <a class="brand" href="#resumen">Noctari Auditor</a>
     <nav aria-label="Secciones">
       <a href="#incidencias">Incidencias</a><a href="#cobertura">Cobertura</a>
+      <a href="#validacion" id="validation-link" hidden>Validación</a>
       <a href="#comparacion">Revisiones</a><a href="#controles">Comprobaciones</a>
     </nav>
   </div>
@@ -127,6 +128,11 @@
   <section id="cobertura" aria-labelledby="coverage-title">
     <div class="section-head"><h2 id="coverage-title">Cobertura documental</h2></div>
     <div class="split"><div id="books"></div><details><summary>Categorías del piloto</summary><div id="categories"></div></details></div>
+  </section>
+  <section id="validacion" aria-labelledby="validation-heading" hidden>
+    <div class="section-head"><h2 id="validation-heading">Validación de perfiles</h2></div>
+    <div class="split"><div id="validation-states"></div><div id="validation-exclusions"></div></div>
+    <details class="sub"><summary>Campos incompletos y dependencias</summary><div id="validation-fields" class="detail"></div></details>
   </section>
   <section id="comparacion" aria-labelledby="comparison-title">
     <div class="section-head"><h2 id="comparison-title">Fases y revisiones</h2></div>
@@ -233,7 +239,9 @@ element("dictamen").textContent = report.dictamen;
 if (report.exit_code === 2) element("dictamen").classList.add("critical");
 element("phase").textContent = report.suite + " / " + report.suite_version + " · " + report.git.commit.slice(0, 12);
 element("lede").textContent = critical
-  ? critical.critical_count + " incidencias críticas abiertas afectan a " + critical.candidates_with_critical + " candidatos. La aprobación corresponde al propietario."
+  ? critical.critical_count + (critical.critical_count === 1 ? " incidencia crítica abierta. " : " incidencias críticas abiertas. ") +
+    critical.candidates_with_critical + (critical.candidates_with_critical === 1 ? " candidato afectado. " : " candidatos afectados. ") +
+    "La aprobación corresponde al propietario."
   : "La aprobación de la fase corresponde al propietario.";
 for (const [status, count] of Object.entries(report.summary)) {
   const group = node("div");
@@ -280,6 +288,24 @@ table(element("books"), ["Manual", "Páginas", "Sin procesar", "Candidatos", "Co
   Object.entries(coverage ?? {}).map(([manual, row]) => [manual.toUpperCase(), row.read_pages + "/" + row.expected_pages, row.missing.length,
     row.candidates, pageReview.filter(page => page.source_id === manual && page.visual_status).length + "/" +
       ((row.classification.illustration_or_scan_pending ?? 0) + (row.classification.vector_or_sparse_pending ?? 0))]), "El control de cobertura no devolvió datos.");
+const validation = data("CLOSE-004")?.summary;
+if (validation) {
+  element("validacion").hidden = false;
+  element("validation-link").hidden = false;
+  const states = Object.entries(validation.documentary_extraction).map(([state,count]) => [state,count]);
+  states.push(["Aptos para incorporación",validation.incorporation.eligible ?? 0],
+    ["Con incidencias altas",validation.high_candidates],
+    ["Controles de matriz con cotejo pendiente",(data("C2-MATRIX") ?? []).filter(row => row.state !== "Verificado").length]);
+  table(element("validation-states"),["Estado","Candidatos o controles"],states);
+  const reasons = {preparation_status:"Estado de preparación",incomplete_or_unmodelled:"Incompleto o pendiente de modelar",
+    required_fields_unverified:"Campos requeridos sin contraste",open_critical_or_high:"Incidencias altas o críticas",
+    identity_unconfirmed:"Identidad sin confirmar",dependencies_unconfirmed:"Dependencias sin confirmar"};
+  table(element("validation-exclusions"),["Motivo de exclusión","Candidatos"],
+    Object.entries(validation.exclusion_reasons).map(([key,value]) => [reasons[key] ?? key,value]));
+  table(element("validation-fields"),["Tipo","Campo o estado","Casos"],
+    [...Object.entries(validation.missing_critical_fields).map(([field,count]) => ["Campo requerido",field,count]),
+      ...Object.entries(validation.dependencies).map(([state,count]) => ["Dependencia",state,count])]);
+}
 table(element("categories"), ["Categoría", "Candidatos"], Object.entries(summary?.categories ?? {})
   .sort((a, b) => b[1] - a[1]).map(([key, value]) => [categories[key] ?? key, value]), "Sin recuentos por categoría.");
 table(element("phases"), ["Suite", "Último dictamen completo"],

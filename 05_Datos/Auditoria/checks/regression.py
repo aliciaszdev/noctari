@@ -180,7 +180,8 @@ def checks(ctx):
                 if not ctx.in_scope(case["source"], case["category"]):
                     return Outcome("SKIPPED", None, "Caso excluido por manual o categoría.")
                 after = evaluate(ctx.db, case, bool(ctx.revision))
-                before = evaluate(ctx.main,case,True,b["parent_revision"]) if ctx.phase=="01C2B" else (
+                previous_b = ctx.config["previous_revision"] if ctx.closure else b["parent_revision"]
+                before = evaluate(ctx.main,case,True,previous_b) if ctx.phase=="01C2B" else (
                     evaluate(ctx.main,case,False) if compare_previous else None)
                 passed = (after["found"] == int(case["exists"])) and all(x["passed"] for x in after["fields"])
                 replaced = replacements.get(check_id)
@@ -228,7 +229,8 @@ def evaluate_b(ctx, case):
     if not ctx.in_scope(case["source"],case["category"]):
         return Outcome("SKIPPED",None,"Caso excluido por el manual o la categoría.")
     after = evaluate(ctx.db,case,True)
-    before = evaluate(ctx.main,case,True,ctx.policy["01c2b"]["parent_revision"])
+    previous = ctx.config["previous_revision"] if ctx.closure else ctx.policy["01c2b"]["parent_revision"]
+    before = evaluate(ctx.main,case,True,previous)
     passed = after["found"]==int(case["exists"]) and all(field["passed"] for field in after["fields"])
     return Outcome("PASS" if passed else "FAIL",
                    {"group":case["group"],"source_id":case["source"],"physical":case["page"],

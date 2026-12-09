@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "05_Datos/Auditoria"))
 
 from audit import Audit
+from checks.eligibility import assess
 from checks.integrity import row_differences, schema, schema_change
 from checks.queries import execute, scoped_connection, statements
 from checks.regression import match, read_reference
@@ -116,6 +117,22 @@ class AuditorTests(unittest.TestCase):
         counts = regression_summary({"checks":rows})["01C2B / muestra"]
         self.assertEqual([counts[key] for key in ("positive","negative","true_positive","false_negative",
                                                  "true_negative","false_positive")],[2,2,1,1,1,1])
+
+    def test_partial_or_high_field_cannot_be_eligible(self):
+        candidate = {"category":"tool","status":"partial","flags":[],"resolution":"proposed","fields":{"price":1}}
+        evidence = {"price":[{"state":"contrasted","confidence":"documented"}]}
+        for status in ("extracted","partial","review_pending"):
+            result = assess(candidate | {"status":status},evidence,[],identity_confirmed=True)
+            self.assertEqual(result["incorporation"],"excluded")
+        ready = candidate | {"status":"eligible"}
+        self.assertEqual(assess(ready,evidence,[],identity_confirmed=True)["incorporation"],"eligible")
+        self.assertEqual(assess(ready,evidence,[])["incorporation"],"excluded")
+        finding = {"severity":"high","field":"price","code":"ambiguous"}
+        blocked = assess(ready,evidence,[finding],identity_confirmed=True)
+        self.assertFalse(blocked["field_quality"]["price"]["eligible"])
+        self.assertEqual(blocked["incorporation"],"excluded")
+        self.assertEqual(assess(ready,evidence,[],[{"state":"ambiguous"}],
+                                identity_confirmed=True)["incorporation"],"excluded")
 
     def test_review_sql_retains_rows_but_redacts_prose(self):
         sensitive = "Capítulo privado <script>Texto extenso</script>"

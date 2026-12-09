@@ -17,6 +17,9 @@ def make_queue(report,folder):
         queue.append({"kind":"critical","source_id":row["source_id"],"physical":row["physical"],
                       "name":row["name"],"field":row["field"],"bbox":precise.get("bbox",row["bbox"]),
                       "observed":row["value"],"alternatives":["cotejar errata editorial o conservar lectura impresa"]})
+        if report.get("closure") and row["code"]=="ability_modifier_inconsistent":
+            queue[-1].update(printed=row["printed"],decision="Conservar el bloqueo o aprobar una resolución documentada "
+                              "contra una fuente autorizada. Identificar cuál de los dos valores se corrige.")
     for table in actual(report,"TAB-001",[]):
         for cell in table["needs_review"]:
             if cell["status"]=="reconstructed":

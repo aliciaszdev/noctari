@@ -1,7 +1,7 @@
 import unittest
 
 from test_phase01c2 import block
-from pdf_extractors import creatures, magic_items, make, spells
+from pdf_extractors import creatures, find_spells, magic_items, make, spells
 from pdf_profiles import backgrounds, feat_prerequisite, options
 from pdf_semantic_review import cell_status, classify, semantic, structural
 from pdf_tables import TableSpec, roll_groups, row_text
@@ -58,6 +58,22 @@ class ContextualReviewTests(unittest.TestCase):
         attack = {"name":"Golpe","text":"Ataque con arma: +4 a impactar, alcance 5 pies. Impacto: daño."}
         findings = list(semantic("creature",{"special_abilities":[passive,attack]}))
         self.assertEqual([f.value for f in findings if f.code=="action_in_passives"],["Golpe"])
+
+    def test_header_gap_requires_next_aligned_label(self):
+        source = [block("CONJURO DE MUESTRA",40,29), block("Encantamiento nivel 2",40,43),
+                  block("Tiempo de lanzamiento: 1 acción",40,62),block("Alcance: 90 pies",40,75)]
+        self.assertEqual(len(list(find_spells(source))),1)
+        self.assertFalse(list(find_spells(source[:3])))
+        self.assertFalse(list(find_spells(source[:3]+[block("Alcance: 90 pies",300,75,region=1)])))
+
+    def test_stat_panel_reconstructs_challenge_without_treating_object_as_creature(self):
+        values = ["DISPOSITIVO DE MUESTRA","Obj eto Grande","Clase de armadura: 14",
+                  "Puntos de golpe: 9 (2d8)","DesafTo: 1 O (5900 PX)"]
+        rows = [block(value,40,50+i*12,ordinal=i+1) for i,value in enumerate(values)]
+        profile = next(creatures(rows))[1]
+        self.assertEqual(profile.category,"equipment")
+        self.assertEqual(profile.fields["challenge_rating"],10)
+        self.assertEqual(profile.fields["challenge_operand_original"],"1 O")
 
     def test_feat_prerequisite_stops_at_change_of_type(self):
         heading = block("VIGILANTE SINTÉTICO", 50, 20)

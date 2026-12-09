@@ -37,6 +37,7 @@ Cada ejecución crea un directorio con fecha UTC en `05_Datos/Auditoria/reports/
 - `audit.md` resume el dictamen, la ejecución comparable anterior, las discrepancias y las limitaciones.
 - `AUDIT_REVIEW_01C2A.md` conserva los recuentos, los casos y una fila por resultado SQL. Las cadenas documentales extensas se sustituyen por indicadores de longitud o recuento. Los valores breves de diagnóstico y los localizadores se conservan para el cotejo. El propietario decide si comparte el archivo.
 - 01C.2B genera `AUDIT_REVIEW_01C2B.md`, la comparativa con 01C.2A, el informe de pruebas, el de rendimiento y la cola con recortes locales cuando hacen falta. PyMuPDF permite renderizar los recortes. Las referencias nuevas y sus huellas se detallan en [v1.json](baselines/v1.json).
+- Para la revisión de cierre, el auditor usa `antes-cierre-01c2b.sqlite` y genera `AUDIT_REVIEW_01C2B_FINAL.md` y `COMPARATIVA_01C2B_FINAL.json`. La puerta de calidad es de solo lectura y muestra decisiones independientes por perfil, campo y dependencia.
 
 | Código | Significado |
 |---:|---|

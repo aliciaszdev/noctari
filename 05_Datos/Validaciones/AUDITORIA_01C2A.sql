@@ -7,7 +7,10 @@ SELECT (SELECT count(*) FROM entity) AS identidades_historicas,(SELECT count(*) 
 SELECT source_id,classification,count(*) AS paginas FROM pdf_review_page GROUP BY revision_id,source_id,classification ORDER BY source_id,classification;
 SELECT source_id,physical,printed,previous_flags,flags,classification FROM pdf_review_page WHERE previous_flags<>'[]' ORDER BY source_id,physical;
 -- 04. Comparativa por categoría y registro de candidatos preparados.
-SELECT '01C.2' AS etapa,category,count(*) AS candidatos FROM pdf_candidate GROUP BY category UNION ALL SELECT '01C.2A',category,count(*) FROM pdf_review_candidate GROUP BY revision_id,category ORDER BY category,etapa;
+SELECT '01C.2' AS etapa,category,count(*) AS candidatos FROM pdf_candidate GROUP BY category
+UNION ALL SELECT CASE json_extract(r.versions,'$.phase') WHEN '01C2B' THEN '01C.2B' ELSE '01C.2A' END,
+    c.category,count(*) FROM pdf_review_candidate c JOIN pdf_revision r ON r.id=c.revision_id
+GROUP BY c.revision_id,c.category ORDER BY category,etapa;
 SELECT source_id,physical,category,name,status,resolution,canonical_id,flags FROM pdf_review_candidate_page ORDER BY source_id,physical,ordinal;
 -- 05. Incidencias abiertas por gravedad y candidato. No hay aptitud si queda una incidencia crítica.
 SELECT i.revision_id,i.severity,i.code,count(*) AS total FROM pdf_review_issue i WHERE i.status='open' GROUP BY i.revision_id,i.severity,i.code ORDER BY i.severity,total DESC;
