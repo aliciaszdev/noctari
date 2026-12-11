@@ -72,8 +72,10 @@ def remote(ctx):
     branches = {ref.removeprefix("refs/heads/"): sha for sha, ref in map(str.split, replies.splitlines())}
     live = branches.get(ctx.git["branch"])
     watched = dict(ctx.policy["branches"])
-    if ctx.git["branch"]=="fase/01c2b":
+    if ctx.git["branch"] in ("fase/01c2b","fase/01c3a"):
         watched["auditoria/noctari"] = ctx.policy["01c2b"]["auditor_parent"]
+    if ctx.git["branch"]=="fase/01c3a":
+        watched["fase/01c2b"] = ctx.policy["01c3a"]["parent_commit"]
     previous = {ref: branches.get(ref) for ref in watched}
     historical = {ref: bool(previous[ref]) and previous[ref].startswith(sha)
                   for ref, sha in watched.items()}
@@ -85,7 +87,9 @@ def remote(ctx):
 
 def scan_changes(ctx):
     phase_b = ctx.git["branch"]=="fase/01c2b"
-    base = ctx.policy["01c2b"]["auditor_parent"] if phase_b else ctx.policy["branches"]["fase/01c2a"]
+    phase_mass = ctx.git["branch"]=="fase/01c3a"
+    base = (ctx.policy["01c3a"]["parent_commit"] if phase_mass else ctx.policy["01c2b"]["auditor_parent"]
+            if phase_b else ctx.policy["branches"]["fase/01c2a"])
     ancestor = git("merge-base", "--is-ancestor", base, "HEAD").returncode == 0
     names = tracked_names("ls-files", "-z")
     history = tracked_names("log", "--format=", "--name-only", "-z", "--diff-filter=AM", "HEAD")
@@ -96,8 +100,9 @@ def scan_changes(ctx):
     added_outside = [path for path in paths if not (
         path.startswith("05_Datos/Auditoria/") or path in (
             ".gitignore", "README.md", "CHANGELOG.md", "01_Documentacion/ESTADO.md", "07_Pruebas/test_auditor.py") or
-        phase_b and (path.startswith(("05_Datos/Importadores/","05_Datos/Validaciones/","01_Documentacion/Auditorias/")) or
-                     path=="07_Pruebas/test_phase01c2a.py"))]
+        (phase_b or phase_mass) and (path.startswith(("05_Datos/Importadores/","05_Datos/Validaciones/",
+                    "01_Documentacion/Auditorias/")) or path=="07_Pruebas/test_phase01c2a.py") or
+        phase_mass and path=="AGENTS.md")]
     suspicious = []
     for path in names:
         expression = f":{path}" if path in staged else f"HEAD:{path}"
@@ -110,7 +115,8 @@ def scan_changes(ctx):
             suspicious.append({"path": path, "reason": "firma de contenido protegido o patrón de credencial"})
     actual = {"protected_paths": protected, "suspicious_blobs": suspicious, "base_is_ancestor": ancestor,
               "introduced_or_staged": paths, "outside_auditor": added_outside}
-    bad = bool(protected or suspicious or ((phase_b or ctx.git["branch"]=="auditoria/noctari") and (not ancestor or added_outside)))
+    bad = bool(protected or suspicious or ((phase_b or phase_mass or ctx.git["branch"]=="auditoria/noctari")
+                                           and (not ancestor or added_outside)))
     return Outcome("FAIL" if bad else "PASS", actual,
                    "Revisar las rutas señaladas antes de publicar." if bad else "")
 

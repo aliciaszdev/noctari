@@ -2,6 +2,12 @@
 
 Repositorio oficial [aliciaszdev/noctari](https://github.com/aliciaszdev/noctari).
 
+## Fase 01C.3A · 2026-12-11 · staging
+
+- Extracción incremental de los seis manuales locales, con recetas por intervalo, inventario independiente y aislamiento por candidato.
+- Auditor 1.3.0 con controles de cobertura especializada, cotejo de perfiles completos, conservación de SQLite y cola local de incidencias.
+- Reprocesamiento selectivo de dos lotes de Xanathar para conservar celdas históricas y señalar solapamientos de texto. La revisión de origen y el bloqueo editorial del Inquisidor permanecen trazables.
+
 ## Cierre de 01C.2B · 2026-12-11 · desarrollo
 
 - Auditor 1.2.1 con distribución de motivos por manual y categoría, matriz de incidencias y cotejos humanos vinculados a una revisión. Una prueba verifica la aptitud de un perfil y su componente con evidencia suficiente, usando SQLite de solo lectura.

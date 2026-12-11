@@ -3,7 +3,7 @@ import json
 import re
 from collections import Counter, defaultdict
 
-from core.model import AUDITOR, read_json
+from core.model import AUDITOR, ROOT, read_json
 from core.review_queue import make_queue
 
 
@@ -57,7 +57,7 @@ def get(report, check_id, default=None):
 
 
 def is_regression(row):
-    return re.match(r"01C2[AB]?-REG-", row["id"]) and row["actual"]
+    return re.match(r"01C(?:2[AB]?|3A)-REG-", row["id"]) and row["actual"]
 
 
 def regression_summary(report):
@@ -102,7 +102,7 @@ def history(report, directory):
                                                  "run_id": snapshot["run_id"]})
     if report["scope"] == full:
         phases[report["phase"]] = {"dictamen": report["dictamen"], "date": report["created_utc"], "run_id": report["run_id"]}
-    report["phases"] = {phase: phases.get(phase) for phase in ("01", "01B", "01C1", "01C2", "01C2A","01C2B")}
+    report["phases"] = {phase: phases.get(phase) for phase in ("01", "01B", "01C1", "01C2", "01C2A","01C2B","01C3A")}
     if prior is None:
         report["previous"] = None
         return
@@ -268,6 +268,33 @@ def markdown(report, *, external=False):
                                  short_value(r["observed"]),r.get("decision")) for r in queue)),""]
     if report.get("closure"):
         lines += closure_summary(report,external)
+    if report["phase"]=="01C3A":
+        decisions = report["decisions"]
+        lines += ["## Dictámenes por uso", "",
+                  table(("Uso","Resultado"),decisions.items()), ""]
+        if measured := get(report,"MASS-004"):
+            lines += ["## Comparativa con 01C.2B", "",
+                      table(("Indicador","01C.2B","01C.3A","Variación"),
+                            ((key,measured["before"][key],measured["after"][key],value)
+                             for key,value in measured["delta"].items())), ""]
+        if batch_data := get(report,"MASS-003"):
+            lines += ["## Lotes de extracción", "",
+                      table(("Manual","Páginas","Candidatos","Localizadores","Segundos"),
+                            ((lot["manual"],lot["pages"],lot["candidates"],lot["evidence"],round(lot["seconds"],3))
+                             for lot in batch_data.get("lots",{}).values())), ""]
+        if finds := get(report,"MASS-005"):
+            lines += ["## Incidencias abiertas", "",
+                      table(("Gravedad","Incidencias"),finds["by_severity"].items()), "",
+                      "La cola local conserva el valor impreso, el valor extraído, las coordenadas y las acciones de revisión. "
+                      "Las incidencias críticas tienen recorte local cuando el ejemplar coincide con su huella.", ""]
+        if measured_coverage := get(report,"MASS-002"):
+            lines += ["## Cobertura especializada", "",
+                      "Las coincidencias se refieren a los índices documentales disponibles. El total verificado de entidades "
+                      "sigue desconocido cuando esos índices no permiten enumerarlas.", "",
+                      table(("Manual","Capítulo","Categoría","Estructurados","Documentales","Coincidencias","Población del índice"),
+                            ((r["source_id"],r["chapter"],r["category"],r.get("structured",0),r.get("documentary",0),
+                              r.get("population_matches",0),r.get("index_population") or "desconocida")
+                             for r in measured_coverage["groups"])), ""]
     lines += ["## Git y conservación", "",
               table(("Control", "Estado", "Resultado"),
                     ((r["id"], r["status"], r["actual"]) for r in report["checks"]
@@ -372,11 +399,32 @@ def render(report, output_format):
                 "transiciones_criticas":get(report,"B-CMP-003"),
                 "resumen_incidencias_abiertas":get(report,"SEM-002"),"perfiles_con_criticas_o_altas":severe,
             },2)+"\n"
+    if report["phase"]=="01C3A":
+        target.mkdir(parents=True)
+        quality = get(report,"CLOSE-004",{})
+        mass = get(report,"MASS-005",{})
+        report["manual_queue"] = make_queue(report,target)
+        artifacts.update({
+            "INVENTARIO_01C3A.json":json_text(get(report,"MASS-001"),2)+"\n",
+            "COBERTURA_01C3A.json":json_text(get(report,"MASS-002"),2)+"\n",
+            "COMPARATIVA_01C2B_01C3A.json":json_text(get(report,"MASS-004"),2)+"\n",
+            "MATRIZ_INCIDENCIAS_01C3A.json":json_text(mass,2)+"\n",
+            "COLA_REVISION_01C3A.json":json_text(report["manual_queue"],2)+"\n",
+            "RENDIMIENTO_01C3A.json":json_text({"lotes":get(report,"MASS-003"),"espacio":get(report,"MASS-007"),
+                "auditoria":report["performance"],"consultas":get(report,"PER-001")},2)+"\n",
+            "DEMOSTRACION_APTITUD_01C3A.json":json_text({
+                "revision":report["revision"],"sha256":quality.get("adjudications_sha256"),
+                "aptos":[row for row in quality.get("profiles",[]) if row["incorporation"]=="eligible"],
+                "resumen":quality.get("summary"),"muestra":report["regression"],
+            },2)+"\n",
+        })
+        for name in ("ALMACENAMIENTO_01C3A.md","PROPUESTA_01C3B.md"):
+            artifacts[name] = (ROOT/"01_Documentacion/Auditorias"/name).read_text(encoding="utf-8")
     if "json" in selected:
         artifacts["audit.json"] = json_text(report, 2) + "\n"
     if "md" in selected:
         artifacts["audit.md"] = markdown(report)
-        if report["phase"] in ("01C2A","01C2B"):
+        if report["phase"] in ("01C2A","01C2B","01C3A"):
             suffix = "_FINAL" if report.get("closure") else ""
             artifacts[f"AUDIT_REVIEW_{report['phase']}{suffix}.md"] = markdown(report, external=True)
     if "html" in selected:

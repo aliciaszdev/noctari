@@ -66,6 +66,9 @@ def structural(category,fields):
 
 
 def semantic(category,fields,flags=()):
+    if category=="spell" and fields.get("prose_geometry_conflict"):
+        yield Finding("prose_geometry_conflict","high","paragraphs",None,
+                      "Un bloque de altura atípica se superpone a las líneas de lectura. Requiere cotejo visual.")
     speed = fields.get("speed_text","")
     if speed and any(ability_labels(part) for part in re.findall(r"(?:\b[A-Z]{3}\b\s*){2,}",speed)):
         yield Finding("ability_header_in_speed","critical","speed_text",speed,
@@ -140,9 +143,16 @@ def classify(findings,kind,resolution):
     return "extracted"
 
 
-def inspect(db,*,historical=False,layout_key=None):
+def inspect(db,*,historical=False,layout_key=None,batch=None):
     where = "" if historical else "WHERE p.layout_version=?"
     args = () if historical else (layout_key,)
+    evidence_filter = where
+    if batch:
+        selector = "p.document_id=? AND p.physical BETWEEN ? AND ?"
+        where += " AND " + selector
+        evidence_filter = ("WHERE f.candidate_id IN (SELECT c.id FROM pdf_candidate c "
+                           "JOIN pdf_page p ON p.id=c.page_id " + where + ")")
+        args += tuple(batch)
     candidates = [dict(row) for row in db.execute(f"""SELECT c.*,d.source_id,d.digest,p.physical,p.printed
       FROM pdf_candidate c JOIN pdf_page p ON p.id=c.page_id JOIN pdf_document d ON d.id=p.document_id {where}""",args)]
     locations = {(r["page_id"],r["ordinal"]):r["id"] for r in candidates
@@ -152,7 +162,7 @@ def inspect(db,*,historical=False,layout_key=None):
     evidence = defaultdict(list)
     for row in db.execute(f"""SELECT f.*,b.bbox,b.kind,b.raw,p.document_id
       FROM pdf_field f JOIN pdf_page p ON p.id=f.page_id JOIN pdf_block b ON b.page_id=f.page_id
-      AND b.ordinal=f.ordinal {where}""",args):
+      AND b.ordinal=f.ordinal {evidence_filter}""",args):
         evidence[row["candidate_id"]].append(row)
         if row["path"]=="paragraphs":
             owners[(row["page_id"],row["ordinal"])].add(row["candidate_id"])

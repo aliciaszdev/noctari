@@ -11,6 +11,8 @@ El catálogo de desarrollo **0.3.0** conserva la reconciliación de 01C.1. La fa
 
 ## Reanudación
 
+La revisión de staging de **01C.3A** es `5ba97ce8758d`. La [extracción masiva](Auditorias/FASE_01C3A_STAGING.md) registra el respaldo restaurado, el comando de reanudación y las limitaciones de cobertura. `AUD-01C3A` evalúa staging y aptitud por separado. La [propuesta 01C.3B](Auditorias/PROPUESTA_01C3B.md) queda para aprobación expresa.
+
 1. Ejecutar `& .venv/Scripts/python.exe -X utf8 05_Datos/Auditoria/audit.py --phase 01C2B --mode full --run-tests` y abrir `audit.html`. El [cierre de 01C.2B](Auditorias/CIERRE_01C2B.md) conserva una crítica editorial abierta.
 2. Auditar la revisión de cierre `c0eca2f149e5e` y su respaldo `antes-cierre-01c2b.sqlite`. El informe distribuye los 653 candidatos y registra 0 aptos con los cotejos disponibles. La prueba de integración verifica la transición a apto en una base de prueba de solo lectura. [Formato de cotejo y comandos](../05_Datos/Auditoria/README.md)
 3. La cola de cierre localiza Fuerza 11 (+1) en el ejemplar español. El informe cita la corrección a Fuerza 12 de la adaptación inglesa y registra su alcance. Dos controles fallan por la misma incidencia bloqueada. El propietario decide sobre la resolución del perfil y la [propuesta de 01C.3](Auditorias/PROPUESTA_01C3.md).

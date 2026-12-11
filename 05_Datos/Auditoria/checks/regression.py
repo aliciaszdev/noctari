@@ -156,7 +156,7 @@ def order_check(ctx, control):
 def checks(ctx):
     replacements = {}
     b = ctx.policy["01c2b"]
-    if ctx.phase == "01C2B":
+    if ctx.phase in ("01C2B","01C3A"):
         documented, frozen_status = read_reference(ctx, "01C2B", b["documented"])
         yield Check("01C2B-REF-DOC", "Huellas de las referencias documentales actualizadas", "Regresión", "critical",
                     b["documented"], b["documented"]["file"], lambda: frozen_status, MODES)
@@ -180,8 +180,9 @@ def checks(ctx):
                 if not ctx.in_scope(case["source"], case["category"]):
                     return Outcome("SKIPPED", None, "Caso excluido por manual o categoría.")
                 after = evaluate(ctx.db, case, bool(ctx.revision))
-                previous_b = ctx.config["previous_revision"] if ctx.closure else b["parent_revision"]
-                before = evaluate(ctx.main,case,True,previous_b) if ctx.phase=="01C2B" else (
+                previous_b = (ctx.policy["01c3a"]["parent_revision"] if ctx.phase=="01C3A"
+                              else ctx.config["previous_revision"] if ctx.closure else b["parent_revision"])
+                before = evaluate(ctx.main,case,True,previous_b) if ctx.phase in ("01C2B","01C3A") else (
                     evaluate(ctx.main,case,False) if compare_previous else None)
                 passed = (after["found"] == int(case["exists"])) and all(x["passed"] for x in after["fields"])
                 replaced = replacements.get(check_id)
@@ -200,7 +201,7 @@ def checks(ctx):
             yield Check(f"{phase}-ORD-{index:03}", "Orden documental de marcadores", "Regresión", "medium",
                         "Marcadores en orden estricto", f"{control['manual'].upper()} p. física {control['page']}",
                         lambda control=control: order_check(ctx, control), MODES)
-    if ctx.phase == "01C2B":
+    if ctx.phase in ("01C2B","01C3A"):
         sample, status = read_reference(ctx,"01C2B",b["reference"])
         yield Check("01C2B-REF", "Huella de la muestra independiente estratificada", "Regresión", "critical",
                     b["reference"], b["reference"]["file"], lambda: status, MODES)
@@ -229,7 +230,8 @@ def evaluate_b(ctx, case):
     if not ctx.in_scope(case["source"],case["category"]):
         return Outcome("SKIPPED",None,"Caso excluido por el manual o la categoría.")
     after = evaluate(ctx.db,case,True)
-    previous = ctx.config["previous_revision"] if ctx.closure else ctx.policy["01c2b"]["parent_revision"]
+    previous = (ctx.policy["01c3a"]["parent_revision"] if ctx.phase=="01C3A"
+                else ctx.config["previous_revision"] if ctx.closure else ctx.policy["01c2b"]["parent_revision"])
     before = evaluate(ctx.main,case,True,previous)
     passed = after["found"]==int(case["exists"]) and all(field["passed"] for field in after["fields"])
     return Outcome("PASS" if passed else "FAIL",

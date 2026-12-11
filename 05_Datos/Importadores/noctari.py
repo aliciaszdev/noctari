@@ -169,8 +169,9 @@ def main(argv=None):
     audit.add_argument("--baseline",type=Path,default=DATA/"Backups/antes-fase-01c1.sqlite")
     audit.add_argument("--measure-imports",action="store_true")
     pdf = commands.add_parser("pdf-stage")
-    pdf.add_argument("scope",choices=("inventory","pilot"))
+    pdf.add_argument("scope",choices=("inventory","pilot","mass"))
     pdf.add_argument("manuals",nargs="*")
+    pdf.add_argument("--batch",action="append",default=[],help="Acotar la preparación masiva a uno o varios lotes.")
     pdf.add_argument("--ocr",action="store_true",help="Probar OCR local solo en las páginas señaladas")
     pdf_review = commands.add_parser("pdf-review")
     pdf_review.add_argument("manual")
@@ -268,7 +269,15 @@ def main(argv=None):
         from pdf_stage import run
         baseline = DATA/"Backups/antes-fase-01c2a.sqlite"
         with closing(connect(path)) as db:
-            if path.resolve()==DATABASE.resolve() and baseline.exists():
+            if args.scope=="mass":
+                from phase01c3a import execute
+                result = execute(db,path,selected=args.manuals,only_batches=args.batch)
+                result = {key:value for key,value in result.items() if key not in ("lots","confirmed")}
+                if "execution" in result:
+                    result["execution"].pop("previous_recipes",None)
+            elif args.batch:
+                parser.error("--batch requiere pdf-stage mass")
+            elif path.resolve()==DATABASE.resolve() and baseline.exists():
                 from phase01c2a import execute
                 result = execute(db,path,baseline,scope=args.scope,selected=args.manuals,page_ocr=args.ocr)
             else:

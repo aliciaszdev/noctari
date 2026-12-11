@@ -197,6 +197,8 @@ def span_body(rows,start,end,limit=115,*,trusted_edges=(),nested_headings=()):
     uncertain = False
     for i in range(start,min(end,start+limit)):
         b = rows[i]
+        if b.kind == "chapter":
+            break
         if picked:
             last = picked[-1]
             crossed = not same_region(last,b)
@@ -296,6 +298,19 @@ def spells(rows,stops=(),*,source=""):
         next_heading = anchors[pos+1][0] if pos+1<len(anchors) else len(rows)
         end = min((stop for stop in stops if cursor<=stop<next_heading),default=next_heading)
         desc,uncertain = span_body(rows,cursor,end)
+        overlays = []
+        for earlier,later in zip(desc,desc[1:]):
+            if not same_region(earlier,later):
+                continue
+            for block,neighbor in ((earlier,later),(later,earlier)):
+                vertical = min(block.box[3],neighbor.box[3])-max(block.y,neighbor.y)
+                horizontal = min(block.box[2],neighbor.box[2])-max(block.x,neighbor.x)
+                neighbor_height = neighbor.box[3]-neighbor.y
+                if (neighbor_height>0 and block.box[3]-block.y>neighbor_height*2.7
+                        and vertical>=neighbor_height*.65 and horizontal>14):
+                    overlays.append(block)
+        if overlays:
+            item.add("prose_geometry_conflict",True,overlays,"ambiguous")
         if len({b.physical for b in desc})>1:
             item.add("documented_continuation",True,[desc[0],next(b for b in desc if b.physical!=desc[0].physical)],
                      "reconstructed")

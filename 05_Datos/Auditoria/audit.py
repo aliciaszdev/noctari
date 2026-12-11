@@ -12,10 +12,10 @@ from time import perf_counter
 from checks import documentary, integrity, performance, queries, regression, repository, semantics
 from core.model import AUDITOR, DATA, ROOT, SEVERITIES, STATES, Check, Outcome, decision, readonly, read_json, run_check
 from core.reporting import render
-from suites import closure01c2b, historical, phase01c2b
+from suites import closure01c2b, historical, mass01c3a, phase01c2b
 
 
-PHASES = ("01", "01B", "01C1", "01C2", "01C2A", "01C2B")
+PHASES = ("01", "01B", "01C1", "01C2", "01C2A", "01C2B", "01C3A")
 
 
 def phase_code(value):
@@ -75,8 +75,9 @@ class Audit:
             if self.path.resolve()==self.baseline.resolve():
                 raise ValueError("La revisión de cierre requiere un respaldo independiente.")
         self.document_filter = bool(args.manual or args.category)
-        if args.adjudications and (not self.closure or self.document_filter or self.mode != "full" or args.severity):
-            raise ValueError("Los cotejos requieren la auditoría de cierre 01C2B completa y sin filtros.")
+        if args.adjudications and (not (self.closure or self.phase=="01C3A") or self.document_filter
+                                  or self.mode != "full" or args.severity):
+            raise ValueError("Los cotejos requieren AUD-01C2B de cierre o AUD-01C3A en modo completo y sin filtros.")
         self.sql = None
         if self.config["schema"] < 5 and self.document_filter:
             raise ValueError("Los filtros documentales están disponibles en 01C2 y 01C2A.")
@@ -91,12 +92,13 @@ class Audit:
         self.sql = self.db
 
     def select_revision(self):
-        if self.phase not in ("01C2A","01C2B"):
+        if self.phase not in ("01C2A","01C2B","01C3A"):
             if self.args.revision != "latest":
                 raise ValueError("La selección de revisión requiere AUD-01C2A.")
             return None
-        predicate = "json_extract(versions,'$.phase')='01C2B'" if self.phase=="01C2B" else "json_extract(versions,'$.phase') IS NULL"
-        ids = [row[0] for row in self.main.execute(f"SELECT id FROM pdf_revision WHERE {predicate} ORDER BY created DESC,id DESC")]
+        stage = {"01C2A":None,"01C2B":"01C2B","01C3A":"01C3A"}[self.phase]
+        ids = [row[0] for row in self.main.execute("""SELECT id FROM pdf_revision WHERE json_extract(versions,'$.phase') IS ?
+                                                    ORDER BY created DESC,id DESC""",(stage,))]
         if not ids:
             raise ValueError("AUD-01C2A requiere una revisión documental publicada localmente.")
         if self.args.revision == "latest":
@@ -164,6 +166,8 @@ class Audit:
             yield from phase01c2b.checks(self,results)
         if self.closure:
             yield from closure01c2b.checks(self,results)
+        if self.phase=="01C3A":
+            yield from mass01c3a.checks(self,results)
         yield from performance.checks(self, results)
         yield from repository.checks(self)
 
@@ -191,9 +195,8 @@ class Audit:
         if self.args.adjudications:
             scope["adjudications"] = next((row["actual"]["adjudications_sha256"] for row in results
                                            if row["id"] == "CLOSE-004" and row["actual"]), "invalid")
-        version = self.config["version"] if self.closure else (
-            self.policy["01c2b"]["version"] if self.phase=="01C2B" else self.policy["version"])
-        return {"schema": 1, "suite_version": version, "phase": self.phase, "suite": f"AUD-{self.phase}",
+        version = self.config["version"] if self.closure else self.policy.get(self.phase.lower(),self.policy)["version"]
+        report = {"schema": 1, "suite_version": version, "phase": self.phase, "suite": f"AUD-{self.phase}",
                 "closure":self.closure,
                 "created_utc": at.isoformat(), "run_id": at.strftime("%Y%m%dT%H%M%S.%fZ"), "scope": scope,
                 "revision": self.revision, "database": str(self.path.resolve()),
@@ -203,6 +206,20 @@ class Audit:
                 "performance": {"seconds": round(perf_counter() - start, 3), "peak_bytes": performance.memory_peak(),
                                 "database_bytes": self.path.stat().st_size},
                 "checks": results}
+        if self.phase=="01C3A":
+            controls = {row["id"]:row for row in results}
+            required = ("INT-001","INT-002","INT-003","INT-004","INT-005","INT-006","DOC-001","DOC-005",
+                        "DOC-011","SEM-007","MASS-001","MASS-003","MASS-005","MASS-008","CLOSE-004","GIT-004","TEST-001")
+            stage_pending = [key for key in required if controls[key]["status"]!="PASS"]
+            quality = (controls["CLOSE-004"]["actual"] or {}).get("summary",{})
+            complete = quality.get("completeness",{}).get("requirements_present",0)
+            report["decisions"] = {
+                "staging":{"state":"verified" if not stage_pending else "pending","pending_controls":stage_pending},
+                "documentary_adjudication":{"state":"selective","complete_profiles":complete},
+                "incorporation":{"eligible":quality.get("incorporation",{}).get("eligible",0),"authorized":False},
+                "automation":{"state":"not_assessed","authorized":False},
+            }
+        return report
 
 
 def main(argv=None):

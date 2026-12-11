@@ -15,7 +15,7 @@ import pymupdf
 from common import DATA, ROOT, REPORTS, compact, decode, digest, normalized, sha, write_json
 from documents import TOC_ENTRY
 from pdf_extractors import (
-    VERSION as EXTRACTOR_VERSION, creatures, find_creatures, find_spells, magic_items, patch_value, spells,
+    VERSION as EXTRACTOR_VERSION, creatures, find_creatures, find_spells, magic_items, make, patch_value, spells,
 )
 from pdf_layout import VERSION as LAYOUT_VERSION, Block, body_lines, page_data
 from pdf_profiles import backgrounds, lair, options, scoped_heading
@@ -263,10 +263,11 @@ def stage_item(db,run_id,document_key,version,resolver,item):
 
 
 def stage_range(db,run_id,document_id,book,document,metadata,selected,layout_key,*,cell_ocr=False,
-                visual_cells=None,recipe_tag=None):
+                visual_cells=None,recipe_tag=None,batch=None,validate_batch=None):
     if not selected:
         return {"cached":False,"candidates":0,"elapsed_ms":0,"extractor_ms":{}}
-    recipe = digest([VERSIONS,PILOT_QUALITY,layout_key,selected,cell_ocr]+([recipe_tag] if recipe_tag else []))
+    recipe = digest([VERSIONS,PILOT_QUALITY,layout_key,selected,cell_ocr]+([recipe_tag] if recipe_tag else [])
+                    +([batch] if batch else []))
     exists = db.execute("SELECT candidate_count FROM pdf_recipe WHERE document_id=? AND fingerprint=?",
                         (document_id,recipe)).fetchone()
     if exists:
@@ -284,9 +285,12 @@ def stage_range(db,run_id,document_id,book,document,metadata,selected,layout_key
     visual_cells = visual_cells or {}
     def visual_cell(page,rect):
         x0,y0,x1,y1 = rect
-        matching = [r["text"] for r in visual_cells.get(page.number+1, ())
+        matching = [r for r in visual_cells.get(page.number+1, ())
                     if x0<=r["x"]<x1 and y0<=r["y"]<y1]
-        return matching[0] if len(matching)==1 else None
+        if len(matching)==1:
+            cell = matching[0]
+            return (cell["text"],cell["origin"]) if "origin" in cell else cell["text"]
+        return None
     def read_cell(page,rect):
         if page.number not in ocr_pages:
             try:
@@ -389,8 +393,29 @@ def stage_range(db,run_id,document_id,book,document,metadata,selected,layout_key
                     table.context.update(owner_status="section",owner_title=path[0])
                     table.add("documentary_owner",path[0],[table.anchor],"found")
         all_items.extend(prepared_tables)
+        if batch:
+            first,last = batch["pages"]
+            anchored = {(item.anchor.physical, normalized(item.name).replace(" ","")) for item in all_items}
+            anchors = defaultdict(list)
+            for line in rows:
+                if first<=line.physical<=last and len(line.text)<=140:
+                    anchors[line.physical,normalized(line.text).replace(" ","")].append(line)
+            for physical,category,name,method in db.execute("""
+                SELECT physical,category,title,method FROM pdf_inventory WHERE document_id=?
+                AND physical BETWEEN ? AND ? AND method IN ('pdf-outline','printed-contents','profile-index')
+                ORDER BY physical,category,title,method""",(document_id,first,last)):
+                key = physical,normalized(name).replace(" ","")
+                if key not in anchored and len(anchors[key])==1:
+                    entry = make("heading",anchors[key],"heading")
+                    entry.context.update(inventory_category=category,inventory_method=method,
+                                         structural_status="pending")
+                    entry.flags.append("inventory_heading_only")
+                    all_items.append(entry)
+                    anchored.add(key)
     by_id = {}
     for item in join_table_segments(all_items):
+        if batch and not batch["pages"][0]<=item.anchor.physical<=batch["pages"][1]:
+            continue
         coords = (item.anchor.page_id,item.anchor.ordinal,item.category,item.context.get("table_key"),
                   item.context.get("table_row"))
         if coords in by_id:
@@ -398,12 +423,22 @@ def stage_range(db,run_id,document_id,book,document,metadata,selected,layout_key
         by_id[coords] = item
     with db:
         # Publication of the staged snapshot and the associated cache marker is atomic.
-        db.execute("""DELETE FROM pdf_candidate WHERE page_id IN
-                   (SELECT id FROM pdf_page WHERE document_id=?)""",(document_id,))
-        db.execute("DELETE FROM pdf_recipe WHERE document_id=?",(document_id,))
+        if batch:
+            db.execute("""DELETE FROM pdf_candidate WHERE page_id IN (SELECT id FROM pdf_page
+                          WHERE document_id=? AND layout_version=? AND physical BETWEEN ? AND ?)""",
+                       (document_id,layout_key,*batch["pages"]))
+            db.execute("""DELETE FROM pdf_recipe WHERE document_id=? AND run_id IN
+                          (SELECT id FROM pdf_run WHERE json_extract(metrics,'$.batch')=?)""",
+                       (document_id,batch["id"]))
+        else:
+            db.execute("""DELETE FROM pdf_candidate WHERE page_id IN
+                       (SELECT id FROM pdf_page WHERE document_id=?)""",(document_id,))
+            db.execute("DELETE FROM pdf_recipe WHERE document_id=?",(document_id,))
         for item in by_id.values():
             stage_item(db,run_id,document_key,EXTRACTOR_VERSION,resolver,item)
         db.execute("INSERT INTO pdf_recipe VALUES(?,?,?,?)",(document_id,recipe,run_id,len(by_id)))
+        if validate_batch:
+            validate_batch(db,run_id,recipe,(time.perf_counter()-started)*1000,dict(timings))
     return {"cached":False,"candidates":len(by_id),"elapsed_ms":(time.perf_counter()-started)*1000,
             "extractor_ms":dict(timings),"ocr_pages":len(ocr_pages)}
 

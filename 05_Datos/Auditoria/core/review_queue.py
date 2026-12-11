@@ -10,6 +10,20 @@ def actual(report, code, default):
 
 
 def make_queue(report,folder):
+    if report["phase"]=="01C3A":
+        rows = actual(report,"MASS-005",{}).get("rows",[])
+        quality = {p["id"]:p for p in actual(report,"CLOSE-004",{}).get("profiles",[])}
+        queue = [{**row,"kind":row["severity"],
+                  "dependencies":quality.get(row["candidate_id"],{}).get("dependencies",[])}
+                 for row in rows]
+        critical = [row for row in queue if row["severity"]=="critical"]
+        for row in queue:
+            row["render_status"] = "disponible mediante página y coordenadas locales"
+            if row["code"]=="ability_modifier_inconsistent" and row["source_id"]=="mpmm" and row["physical"]==104:
+                row["alternatives"] = ["conservar la lectura impresa", "decisión editorial documentada del propietario"]
+        if critical:
+            render(critical,actual(report,"DOC-011",[]),folder)
+        return queue
     queue = []
     initial = {r["candidate_id"]:r for r in actual(report,"B-CMP-003",{}).get("rows",[]) if r["persists"]}
     for row in actual(report,"SEM-002",{}).get("rows",[]):

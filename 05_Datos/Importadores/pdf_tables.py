@@ -236,10 +236,13 @@ def tables(page,blocks,sid,*,edition_verified,ocr_cell=None,visual_cell=None):
         specs.extend(background_tables(blocks,page.rect.width))
     for spec in specs:
         lines = list(cell_words(page,spec))
+        def documented(rect):
+            value = visual_cell(page,rect) if visual_cell else None
+            return value if isinstance(value,tuple) else (value,"visual_transcription")
         def read(rect):
-            visual = visual_cell(page,rect) if visual_cell else None
+            visual,method = documented(rect)
             if visual:
-                return visual,"visual_transcription"
+                return visual,method
             return (ocr_cell(page,rect),"ocr") if ocr_cell else (None,None)
         first_reader = lambda y: read((spec.edges[0],y-3,spec.edges[1],y+12))[0]
         if spec.category=="progression" and len(spec.columns)>2:
@@ -248,7 +251,7 @@ def tables(page,blocks,sid,*,edition_verified,ocr_cell=None,visual_cell=None):
             # A feature aligned to a line defines a row, even if its number is missing.
             grid,levels,repaired = lines,[],None
         elif spec.columns[0]=="roll":
-            grid,levels,repaired = roll_groups(lines,spec,(lambda rect: visual_cell(page,rect)) if visual_cell else None),[],None
+            grid,levels,repaired = roll_groups(lines,spec,(lambda rect: documented(rect)[0]) if visual_cell else None),[],None
         else:
             grid,levels,repaired = row_groups(lines),[],None
         if len(grid)<2:

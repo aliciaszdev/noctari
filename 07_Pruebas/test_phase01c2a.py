@@ -1,14 +1,59 @@
 import unittest
+from contextlib import closing
+from dataclasses import replace
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import pymupdf
 
 from test_phase01c2 import block
-from pdf_extractors import creatures, find_spells, magic_items, make, spells
+from common import compact, connect, migrate, register
+from pdf_extractors import creatures, find_spells, magic_items, make, span_body, spells
 from pdf_profiles import backgrounds, feat_prerequisite, options
 from pdf_semantic_review import cell_status, classify, semantic, structural
+from pdf_stage import stage_range, store_page
 from pdf_tables import TableSpec, roll_groups, row_text
 from pdf_text_review import distance_mentions, normalize_operands, semantic_mentions
 
 
 class ContextualReviewTests(unittest.TestCase):
+    def test_batch_rollback_preserves_previous_recipe_and_retries_only_the_failed_batch(self):
+        book = {"id":"phb","page_offset":None}
+        metadata = {"outline":[],"edition_verified":False}
+        with TemporaryDirectory() as directory, closing(connect(Path(directory)/"work.sqlite")) as db:
+            migrate(db)
+            with pymupdf.open() as document:
+                for number in (1,2):
+                    page = document.new_page()
+                    page.insert_text((55,75),f"Prueba {number}")
+                with db:
+                    register(db)
+                    db.execute("INSERT INTO pdf_document VALUES(1,'phb','fixture',2,'{}')")
+                    db.executemany("INSERT INTO pdf_run(id,scope,status,versions) VALUES(?,'pilot','running','{}')",
+                                   [(1,),(2,)])
+                    selected = [(n+1,store_page(db,1,1,book,document[n],document,"fixture",False)[0])
+                                for n in range(2)]
+
+                def complete(connection, run, recipe, elapsed, timing):
+                    connection.execute("UPDATE pdf_run SET status='complete',metrics=? WHERE id=?",
+                                       (compact({"batch":f"phb:{run}"}),run))
+
+                one,two = ({"id":f"phb:{n}","pages":[n,n]} for n in (1,2))
+                stage_range(db,1,1,book,document,metadata,selected,"fixture",batch=one,validate_batch=complete)
+                def interrupted(*args):
+                    raise KeyboardInterrupt
+                with self.assertRaises(KeyboardInterrupt):
+                    stage_range(db,2,1,book,document,metadata,selected,"fixture",batch=two,validate_batch=interrupted)
+                self.assertEqual([row[0] for row in db.execute("SELECT run_id FROM pdf_recipe")],[1])
+                stage_range(db,2,1,book,document,metadata,selected,"fixture",batch=two,validate_batch=complete)
+                self.assertTrue(stage_range(db,1,1,book,document,metadata,selected,"fixture",batch=one)["cached"])
+                self.assertEqual([row[0] for row in db.execute("SELECT run_id FROM pdf_recipe ORDER BY run_id")],[1,2])
+    def test_chapter_marker_never_enters_profile_body(self):
+        body = block("El efecto termina al concluir el asalto.",40,61)
+        chapter = replace(block("Capítulo de prueba",40,73),kind="chapter")
+        tail = block("Este texto pertenece al capítulo siguiente.",40,85)
+        self.assertEqual(span_body([body,chapter,tail],0,3),([body],False))
+
     def test_numeric_glyph_grammar_keeps_nonoperands(self):
         fixed,changes = normalize_operands("A ld20, CD l3 y 1fdía; DROW, dlO y Club.")
         self.assertEqual(fixed,"A 1d20, CD 13 y 1/día; DROW, dlO y Club.")

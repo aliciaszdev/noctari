@@ -54,7 +54,7 @@ LABELS_01C2A = (
 
 
 def checks(ctx):
-    phase = "01C2A" if ctx.phase == "01C2B" else ctx.phase
+    phase = "01C2A" if ctx.phase in ("01C2B","01C3A") else ctx.phase
     path = DATA / "Validaciones" / f"AUDITORIA_{phase}.sql"
     sql = list(statements(path.read_text(encoding="utf-8-sig")))
     if phase == "01C2A" and len(sql) != len(LABELS_01C2A):

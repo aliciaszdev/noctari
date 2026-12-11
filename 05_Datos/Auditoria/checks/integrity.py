@@ -67,7 +67,7 @@ def compare(ctx, kind):
             additions = [row["name"] for row in changes["added"]]
             prefixes = {"01B": ("source_review", "manual_inventory", "open5e_", "issue_resolution"),
                         "01C1": ("identity_", "canonical_"), "01C2": ("pdf_",),
-                        "01C2A": ("pdf_review_", "pdf_revision"), "01C2B": ()}
+                        "01C2A": ("pdf_review_", "pdf_revision"), "01C2B": (), "01C3A": ()}
             unexpected = [name for name in additions if not name.startswith(prefixes[ctx.phase])]
             # 01B changed some definitions as part of the expansion. Enumerate rather than waive them.
             bad = bool(unexpected or changes["removed"] or changes["changed"])
@@ -90,7 +90,7 @@ def compare(ctx, kind):
                 continue
             predicate = "WHERE active" if ctx.phase == "01B" else ""
             current_filter = ""
-            if ctx.phase=="01C2B" and (name=="pdf_revision" or name.startswith("pdf_review_")):
+            if ctx.phase in ("01C2B","01C3A") and (name=="pdf_revision" or name.startswith("pdf_review_")):
                 field = "id" if name=="pdf_revision" else "revision_id"
                 current_filter = f"WHERE {field} IN (SELECT id FROM baseline.pdf_revision)"
             differences[name] = row_differences(db, name, columns,

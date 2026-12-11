@@ -66,6 +66,8 @@ La huella del archivo queda en el alcance del informe. Los cotejos registran el 
 
 ## Referencias y extensión
 
+Para la extracción masiva, `--phase 01C3A --mode full --run-tests` audita la revisión de staging con el respaldo `antes-fase-01c3a.sqlite`. `--adjudications` permite evaluar el cotejo local de la demostración. El resultado distingue publicación documental, adjudicación, incorporación y automatización. El informe de rendimiento usa `dbstat` en la conexión de solo lectura disponible. Puede recurrir a APSW cuando la biblioteca estándar de SQLite instalada carece de ese módulo. [Comandos y límites de 01C.3A](../../01_Documentacion/Auditorias/FASE_01C3A_STAGING.md)
+
 La política [v1.json](baselines/v1.json) fija las huellas SHA-256 de las migraciones, los recuentos publicados, la historia Git y las referencias documentales. Conserva los archivos privados `phase01c2_reference.json` y `phase01c2a_reference.json` en el almacén local. La suite evalúa 42 casos de 01C.2, cuatro secuencias de lectura y 30 casos de 01C.2A. Los archivos privados conservan sus bytes originales. Una huella que no coincide produce un fallo. Su ausencia deja la evaluación como omitida.
 
 Los criterios de esta primera versión incluyen equivalencia racional para el desafío de una criatura y verificación de ausencia solo para campos opcionales con otro control positivo en la misma ficha. En `AUD-01C2A` se repiten los casos históricos también sobre la revisión seleccionada. El esquema y las filas previas se comparan directamente con el respaldo de cada fase. En 01B se conserva la población previa y la ampliación se registra como tal.

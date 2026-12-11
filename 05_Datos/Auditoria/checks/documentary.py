@@ -62,7 +62,7 @@ class DocumentAudit:
         rows = records(self.ctx.db, """SELECT source_id,physical,printed,classification,flags,digest
             FROM pdf_review_page WHERE classification IN ('illustration_or_scan_pending','vector_or_sparse_pending')
             ORDER BY source_id,physical""")
-        if self.ctx.phase!="01C2B":
+        if self.ctx.phase not in ("01C2B","01C3A"):
             return clear_or_review(rows,"El contraste visual distingue ilustración, escaneo y texto recuperable.")
         expected = self.ctx.policy["01c2b"]["page_review"]
         private = self.ctx.references/expected["file"]
@@ -71,7 +71,7 @@ class DocumentAudit:
         review = read_json(private)
         annotations = {(page["source_id"],page["physical"],page["digest"]):page for page in review["pages"]}
         original = {}
-        if self.ctx.closure and review["revision"]==self.ctx.config["previous_revision"]:
+        if self.ctx.phase=="01C3A" or self.ctx.closure and review["revision"]==self.ctx.config["previous_revision"]:
             original = {(r["source_id"],r["physical"],r["digest"]):(r["classification"],r["flags"]) for r in
                         records(self.ctx.main,"SELECT source_id,physical,digest,classification,flags FROM pdf_review_page "
                                 "WHERE revision_id=?",(review["revision"],))}
@@ -330,7 +330,7 @@ def checks(audit):
         ("SEM-003", "Contraste independiente de cada incidencia crítica", "Semántica", "high", [], audit.assess_criticals),
     )
     for key, label, category, severity, expected, evaluate in definitions:
-        if audit.ctx.phase == "01C2B" and key == "DOC-009":
+        if audit.ctx.phase in ("01C2B","01C3A") and key == "DOC-009":
             continue
         modes = ("full", "quick") if key in ("DOC-001", "DOC-003", "SEM-002") else ("full",)
         yield Check(key, label, category, severity, expected, "Revisión PDF seleccionada, páginas y bloques locales", evaluate, modes)

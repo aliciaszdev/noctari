@@ -32,6 +32,7 @@ La adquisición requiere red. Con los originales en el almacén, la extracción,
 - [Validación 01C.2A](01_Documentacion/Auditorias/FASE_01C2A_VALIDACION.md)
 - [Resolución documental 01C.2B](01_Documentacion/Auditorias/FASE_01C2B_RESOLUCION.md)
 - [Cierre de 01C.2B](01_Documentacion/Auditorias/CIERRE_01C2B.md)
+- [Extracción masiva y reanudación de 01C.3A](01_Documentacion/Auditorias/FASE_01C3A_STAGING.md)
 - [Auditoría de solo lectura y cotejo de candidatos](05_Datos/Auditoria/README.md#cotejos-humanos-de-la-puerta-de-calidad)
 - [Auditoría 01C.1](01_Documentacion/Auditorias/FASE_01C1_IDENTIDADES.md)
 - [Ampliación 01B](01_Documentacion/Auditorias/FASE_01B_AMPLIACION.md)
