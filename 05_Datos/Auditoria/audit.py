@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Punto de entrada de Noctari Auditor."""
 import argparse
+import json
 import sqlite3
 import sys
 from collections import Counter
@@ -41,6 +42,7 @@ def parser():
     test.add_argument("--tests", type=Path, default=DATA / "Informes/test_report.json", help="Evidencia JSON de pruebas.")
     test.add_argument("--run-tests", action="store_true", help="Ejecuta unittest en un proceso separado y registra el resultado.")
     cli.add_argument("--offline", action="store_true", help="Omite la consulta al remoto. Se registra como SKIPPED.")
+    cli.add_argument("--progress", action="store_true", help="Emite un evento de progreso por control concluido.")
     return cli
 
 
@@ -187,7 +189,10 @@ class Audit:
         at = datetime.now(timezone.utc)
         results = []
         for check in self.checks(results):
-            results.append(run_check(check, self.mode, self.args.severity))
+            result = run_check(check, self.mode, self.args.severity)
+            results.append(result)
+            if getattr(self.args,"progress",False):
+                print("@@STUDIO "+json.dumps({key:result[key] for key in ("id","description","status")}),flush=True)
         statuses = Counter(row["status"] for row in results)
         verdict, code = decision(results, bool(self.mode != "full" or self.document_filter or self.args.severity))
         scope = {"mode": self.mode, "manual": self.args.manual, "category": self.args.category,

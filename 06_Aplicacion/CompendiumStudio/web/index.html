@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Compendium Studio · Noctari</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#content">Saltar al contenido</a>
+  <div class="shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#inicio">
+        <svg class="brand-mark" viewBox="0 0 34 34" fill="none" aria-hidden="true">
+          <path d="M17 7 28 12.5v13L17 31 6 25.5v-13L17 7Z" stroke="currentColor" stroke-width="1.5"/>
+          <path d="M17 7v24m-11-18.5L17 18l11-5.5M10.5 15l6.5 3.2 6.5-3.2M17 2v3m-1.5-1.5h3" stroke="currentColor" stroke-width="1.5"/>
+        </svg>
+        <span><strong>Noctari</strong><small>Compendium Studio</small></span>
+      </a>
+      <nav id="nav" aria-label="Áreas de trabajo"></nav>
+      <div class="sidebar-foot">
+        <span class="dot good"></span><span>Espacio local<small>Reglas de 2014</small></span>
+      </div>
+    </aside>
+    <div class="stage">
+      <header class="topbar">
+        <button id="menu-button" class="icon-button mobile-menu" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="Mostrar navegación"></button>
+        <div class="breadcrumb"><span>Studio</span><span class="separator" aria-hidden="true">/</span><strong id="crumb">Panel general</strong></div>
+        <button id="quick-search" class="quick-search" type="button"><span id="search-icon"></span><span>Buscar en el catálogo</span><kbd>Ctrl K</kbd></button>
+        <label class="revision-control"><span>Revisión</span><select id="revision" aria-label="Revisión documental"></select></label>
+      </header>
+      <main id="content" tabindex="-1" aria-busy="true"><div class="initial">Cargando Compendium Studio…</div></main>
+    </div>
+  </div>
+  <div id="toast" class="toast" role="status" hidden></div>
+  <dialog id="confirm">
+    <form method="dialog">
+      <h2 id="confirm-title">Confirmar cambio</h2>
+      <p id="confirm-copy"></p>
+      <label id="confirm-label" hidden>Escribe ELIMINAR<input id="confirm-word" autocomplete="off"></label>
+      <div class="actions"><button value="cancel">Cancelar</button><button id="confirm-ok" class="danger" value="ok">Confirmar</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

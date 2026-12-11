@@ -1,0 +1,374 @@
+"""Servicios de escritura local versionada. Solo escriben la base de Studio."""
+import json
+import sqlite3
+import uuid
+from contextlib import contextmanager
+from pathlib import Path
+
+from .catalog import unpack
+from .model import (ACCESS, FIELDS, IDENTITY_ACTIONS, ISSUE_ACTIONS, LINKS, Conflict, Invalid, Missing,
+                    compact, folded, literal_like, now, number, required)
+
+
+class Workspace:
+    def __init__(self, path, catalog):
+        self.path = path.resolve()
+        self.catalog = catalog
+        if self.path==catalog.path or (self.path.exists() and self.path.samefile(catalog.path)):
+            raise Invalid("La base de Studio debe ser distinta del compendio.")
+        if self.path.exists():
+            with self.connection() as db:
+                if db.execute("PRAGMA user_version").fetchone()[0] != 1:
+                    raise Invalid("La base de Studio existente tiene un esquema desconocido.")
+            return
+        self.path.parent.mkdir(parents=True,exist_ok=True)
+        with self.connection() as db:
+            db.executescript("BEGIN IMMEDIATE;\n"+Path(__file__).with_name("schema.sql").read_text(encoding="utf-8")
+                             +"\nPRAGMA user_version=1; COMMIT;")
+
+    @contextmanager
+    def connection(self, write=False):
+        db = sqlite3.connect(self.path,timeout=8)
+        db.row_factory = sqlite3.Row
+        db.create_function("fold",1,folded,deterministic=True)
+        db.execute("PRAGMA foreign_keys=ON")
+        try:
+            if write:
+                db.execute("BEGIN IMMEDIATE")
+            yield db
+            db.commit()
+        except BaseException:
+            db.rollback()
+            raise
+        finally:
+            db.close()
+
+    def drafts(self, filters):
+        page = number(filters.get("page",1),1,10000,"La página")
+        limit = number(filters.get("limit",25),1,100,"El tamaño de página")
+        where, values = ["state<>'purged'"],[]
+        for field in ("scope","category","state"):
+            if filters.get(field):
+                where.append(field+"=?")
+                values.append(filters[field])
+        if filters.get("q"):
+            where.append("""(fold(json_extract(data,'$.name_es')) LIKE ? ESCAPE '\\'
+                         OR fold(json_extract(data,'$.name_en')) LIKE ? ESCAPE '\\')""")
+            values.extend([literal_like(filters["q"])]*2)
+        where = " WHERE " + " AND ".join(where)
+        with self.connection() as db:
+            count = db.execute("SELECT count(*) FROM current_draft"+where,values).fetchone()[0]
+            rows = db.execute("""SELECT id,category,scope,state,source_ref,version,updated,
+                json_extract(data,'$.name_es') AS name,json_extract(data,'$.name_en') AS name_en
+                FROM current_draft"""+where+" ORDER BY updated DESC,id LIMIT ? OFFSET ?",[*values,limit,(page-1)*limit])
+            return {"total":count,"page":page,"limit":limit,"rows":[dict(row) for row in rows]}
+
+    def _draft(self, db, identifier):
+        row = db.execute("SELECT * FROM current_draft WHERE id=?",(identifier,)).fetchone()
+        if not row:
+            raise Missing("No existe el borrador solicitado.")
+        return unpack(row,"data")
+
+    def draft(self, identifier):
+        with self.connection() as db:
+            result = self._draft(db,identifier)
+            result["history"] = [unpack(row,"data") for row in db.execute("""SELECT * FROM draft_version
+                                              WHERE draft_id=? ORDER BY version DESC""",(identifier,))]
+            for entry in result["history"]:
+                previous = next((v["data"] for v in result["history"] if v["version"]==entry["previous"]),{})
+                entry["changes"] = {key:{"before":previous.get(key),"after":value}
+                                    for key,value in entry["data"].items() if previous.get(key)!=value}
+            result["dependencies"] = self._dependencies(db,"draft:"+identifier)
+            return result
+
+    def ref(self, db, value):
+        prefix,separator,key = str(value or "").partition(":")
+        if not separator or not key or len(key)>270:
+            raise Invalid("Selecciona un identificador de registro válido.")
+        if prefix=="draft":
+            draft = self._draft(db,key)
+            return {"id":value,"name":draft["data"]["name_es"],"category":draft["category"],
+                    "state":draft["state"],"fields":draft["data"].get("fields",{})}
+        if prefix=="canonical":
+            entity = self.catalog.canonical(key)
+            return {"id":value,"name":entity["name_es"] or entity["name_en"] or key,"name_en":entity["name_en"],
+                    "category":entity["category"],"version":entity.get("version"),
+                    "fields":entity.get("record",{}).get("payload",{})}
+        if prefix=="candidate":
+            revision,slash,identifier = key.partition("/")
+            if not slash:
+                raise Invalid("El candidato requiere una revisión documental.")
+            with self.catalog.connection() as original:
+                candidate = self.catalog.candidate(original,revision,identifier)
+            return {"id":value,"name":candidate["name"],"category":candidate["category"],"fields":candidate["fields"],
+                    "revision":revision,"digest":candidate["digest"],"manual":candidate["source_id"]}
+        raise Invalid("Tipo de identificador no admitido.")
+
+    @staticmethod
+    def content(payload, category):
+        if not isinstance(payload,dict) or not isinstance(payload.get("fields",{}),dict):
+            raise Invalid("El contenido del borrador debe tener campos estructurados.")
+        name = required(payload.get("name_es") or payload.get("name_en"),"el nombre",250)
+        record = {"name_es":str(payload.get("name_es") or name).strip(),"name_en":str(payload.get("name_en") or "").strip(),
+                  "fields":payload.get("fields",{})}
+        if any(len(record[k])>250 for k in ("name_es","name_en")) or len(compact(record))>350000:
+            raise Invalid("El borrador supera el tamaño permitido.")
+        fields = record["fields"]
+        if any(not isinstance(key,str) or not key.strip() or len(key)>120 for key in fields):
+            raise Invalid("Hay nombres de campo inválidos.")
+        if category=="spell" and fields.get("level") is not None:
+            fields["level"] = number(fields["level"],0,9,"El nivel del conjuro")
+        if category in ("class","subclass") and fields.get("level") is not None:
+            fields["level"] = number(fields["level"],1,20,"El nivel de clase")
+        for key in ("armor_class","hit_points","charges"):
+            if fields.get(key) is not None:
+                fields[key] = number(fields[key],0,10000,key if key!="armor_class" else "La clase de armadura")
+        if isinstance(fields.get("rows"),list) and isinstance(fields.get("column_keys"),list):
+            width = len(fields["column_keys"])
+            if any(not isinstance(row,list) or len(row)!=width for row in fields["rows"]):
+                raise Invalid("Todas las filas deben tener la misma cantidad de columnas.")
+        return record
+
+    def _append(self, db, identifier, version, state, data, reason, previous):
+        db.execute("INSERT INTO draft_version VALUES(?,?,?,?,?,?,?)",
+                   (identifier,version,state,compact(data),previous,now(),reason))
+
+    def create(self, payload):
+        scope = payload.get("scope","homebrew")
+        if scope not in ("proposal","variant","homebrew"):
+            raise Invalid("Elige el tipo de borrador.")
+        category = payload.get("category")
+        source = payload.get("source_ref") or None
+        with self.connection(write=True) as db:
+            origin = self.ref(db,source) if source else None
+            if scope in ("proposal","variant") and not origin:
+                raise Invalid("Selecciona el registro que da origen a la propuesta o variante.")
+            if origin:
+                category = origin["category"]
+            if category not in self.catalog.options() and category not in FIELDS:
+                raise Invalid("Elige una categoría del compendio.")
+            content = payload.get("data") or ({"name_es":origin["name"],"name_en":origin.get("name_en"),
+                                               "fields":origin["fields"]} if origin else {})
+            if not payload.get("data") and category=="table" and origin and source.startswith("candidate:"):
+                _, reference = source.split(":",1)
+                revision,candidate = reference.split("/",1)
+                cells = self.catalog.candidate_details(revision,candidate)["cells"]
+                width = content["fields"].get("column_count",0)
+                grid = {}
+                for cell in cells:
+                    if cell["column_no"]<width:
+                        grid.setdefault(cell["row_no"],[None]*width)[cell["column_no"]] = cell["value"]
+                content["fields"]["rows"] = list(grid.values())
+            identifier = uuid.uuid4().hex
+            db.execute("INSERT INTO draft VALUES(?,?,?,?,?)",(identifier,category,scope,source,now()))
+            self._append(db,identifier,1,"draft",self.content(content,category),
+                         required(payload.get("reason","Creación del borrador"),"el motivo"),None)
+        return self.draft(identifier)
+
+    def _dependencies(self, db, reference):
+        rows = [dict(row) for row in db.execute("""SELECT id,source,target,kind FROM current_link
+                        WHERE active AND (source=? OR target=? OR json_extract(data,'$.resource_ref')=?)
+                        ORDER BY kind,id""",(reference,reference,reference))]
+        derived = [{"source":"draft:"+r["id"],"target":reference,"kind":"derived","name":r["name"]}
+                   for r in db.execute("""SELECT id,json_extract(data,'$.name_es') AS name FROM current_draft
+                                          WHERE source_ref=? AND state<>'discarded'""",(reference,))]
+        return rows+derived
+
+    def change(self, identifier, payload):
+        action = payload.get("action")
+        with self.connection(write=True) as db:
+            draft = self._draft(db,identifier)
+            version = draft["version"]
+            if payload.get("version")!=version:
+                raise Conflict("El borrador cambió. Vuelve a abrir la versión más reciente.")
+            state,data = draft["state"],draft["data"]
+            reason = None
+            if action=="edit":
+                if state not in ("draft","hidden"):
+                    raise Conflict("Restaura el borrador antes de editarlo.")
+                data = self.content(payload.get("data"),draft["category"])
+                if data==draft["data"]:
+                    return draft
+            elif action=="restore":
+                target = number(payload.get("restore_version"),1,version,"La versión que se restaura")
+                row = db.execute("SELECT data FROM draft_version WHERE draft_id=? AND version=?",(identifier,target)).fetchone()
+                if not row:
+                    raise Missing("La versión seleccionada no existe.")
+                state,data = "draft",json.loads(row[0])
+            elif action in ("hide","archive","deactivate","discard"):
+                if action in ("deactivate","discard") and self._dependencies(db,"draft:"+identifier):
+                    raise Conflict("Retira o revisa las relaciones y los borradores dependientes antes de continuar.")
+                state = {"hide":"hidden","archive":"archived","deactivate":"inactive","discard":"discarded"}[action]
+                if state==draft["state"]:
+                    return draft
+            elif action=="duplicate":
+                name = dict(data,name_es=required(payload.get("name"),"el nombre de la copia",250))
+                new_id = uuid.uuid4().hex
+                db.execute("INSERT INTO draft VALUES(?,?,?,?,?)",
+                           (new_id,draft["category"],draft["scope"],"draft:"+identifier,now()))
+                self._append(db,new_id,1,"draft",name,"Duplicación de la versión "+str(version),None)
+            elif action=="purge":
+                if (state!="discarded" or payload.get("confirmation")!="ELIMINAR"
+                        or any(db.execute(query,params).fetchone() for query,params in (
+                            ("SELECT 1 FROM draft WHERE source_ref=?",("draft:"+identifier,)),
+                            ("SELECT 1 FROM link WHERE source=? OR target=?",("draft:"+identifier,)*2),
+                            ("SELECT 1 FROM link_version WHERE json_extract(data,'$.resource_ref')=?",
+                             ("draft:"+identifier,)),
+                        ))):
+                    raise Conflict("Solo se puede eliminar un borrador descartado y sin referencias, confirmando ELIMINAR.")
+                # El historial del compendio y sus referencias nunca se escriben aquí.
+                db.execute("DELETE FROM draft_version WHERE draft_id=?",(identifier,))
+                db.execute("DELETE FROM draft WHERE id=?",(identifier,))
+                reason = required(payload.get("reason"),"la justificación")
+                db.execute("""INSERT INTO decision(area,revision,subject,candidate,source_digest,action,data,reason,created)
+                              VALUES('identity','','','','','purged',?,?,?)""",
+                           (compact({"draft_id":identifier}),reason,now()))
+            else:
+                raise Invalid("Acción de borrador desconocida.")
+            if action not in ("duplicate","purge"):
+                self._append(db,identifier,version+1,state,data,required(payload.get("reason"),"la justificación"),version)
+        if action=="duplicate":
+            return self.draft(new_id)
+        return {"purged":True} if action=="purge" else self.draft(identifier)
+
+    def decisions(self, revision, candidate):
+        with self.connection() as db:
+            return [unpack(row,"data") for row in db.execute("""SELECT * FROM decision WHERE revision=? AND candidate=?
+                                     ORDER BY id DESC""",(revision,candidate))]
+
+    def issue_summaries(self, revision, identifiers):
+        if not identifiers:
+            return {}
+        marks=",".join("?" for _ in identifiers)
+        with self.connection() as db:
+            rows=db.execute("""SELECT subject,action,id,created FROM decision WHERE area='issue' AND revision=?
+                AND subject IN ("""+marks+") ORDER BY id",(revision,*identifiers))
+            return {row["subject"]:dict(row) for row in rows}
+
+    def decide(self, area, payload):
+        action = payload.get("action")
+        choices = {"issue":ISSUE_ACTIONS,"identity":IDENTITY_ACTIONS}.get(area,{})
+        if action not in choices:
+            raise Invalid("Decisión desconocida.")
+        revision,candidate = (payload.get(key) for key in ("revision","candidate"))
+        with self.catalog.connection() as source:
+            document = self.catalog.candidate(source,revision,candidate)
+            subject = candidate if area=="identity" else payload.get("issue")
+            row = None
+            if area=="issue":
+                row = source.execute("""SELECT field,code,value,status FROM pdf_review_issue
+                    WHERE revision_id=? AND candidate_id=? AND id=?""",(revision,candidate,subject)).fetchone()
+                if not row:
+                    raise Missing("La incidencia no pertenece al candidato seleccionado.")
+            field = payload.get("field") or (row["field"] if row else "name")
+            locators = [r[0] for r in source.execute("""SELECT sequence FROM pdf_review_field
+                                      WHERE revision_id=? AND candidate_id=? AND path=? ORDER BY sequence""",
+                                                     (revision,candidate,field))]
+        reason = required(payload.get("reason"),"la justificación")
+        with self.connection(write=True) as db:
+            last = db.execute("""SELECT id,action,data FROM decision WHERE area=? AND revision=? AND subject=?
+                                ORDER BY id DESC LIMIT 1""",(area,revision,subject)).fetchone()
+            expected = last["id"] if last else None
+            if payload.get("previous")!=expected:
+                raise Conflict("Ya existe una decisión posterior. Recarga el expediente.")
+            details = {"field":field,"sequences":locators,"reference":str(payload.get("reference") or "")[:4000],
+                       "page":document["physical"],"value":payload.get("value")}
+            if row:
+                details.update(observed=json.loads(row["value"]),code=row["code"])
+                if action in ("propose","erratum"):
+                    required(payload.get("reference"),"la fuente de la propuesta")
+                if action=="propose" and payload.get("value") in (None,""):
+                    raise Invalid("Indica el valor propuesto.")
+                if action=="accept":
+                    if not last or last["action"]!="propose":
+                        raise Conflict("Confirma una propuesta registrada en el paso anterior.")
+                    details["value"] = json.loads(last["data"])["value"]
+                    required(payload.get("reference"),"la evidencia de la confirmación")
+            else:
+                target = payload.get("target")
+                if action in ("equivalent","variant","revision","component","reference"):
+                    match = self.ref(db,target)
+                    if not target.startswith("canonical:"):
+                        raise Invalid("Selecciona una identidad canónica existente.")
+                    if action in ("equivalent","variant","revision") and match["category"]!=document["category"]:
+                        raise Invalid("La categoría del destino no coincide con la del candidato.")
+                    required(payload.get("reference"),"la evidencia del vínculo")
+                details["target"] = target
+            if len(compact(details))>100000:
+                raise Invalid("Reduce el tamaño de la propuesta.")
+            cursor = db.execute("""INSERT INTO decision(area,revision,subject,candidate,source_digest,action,data,
+                 previous,reason,created) VALUES(?,?,?,?,?,?,?,?,?,?)""",
+                                (area,revision,subject,candidate,document["digest"],action,compact(details),
+                                 expected,reason,now()))
+            return unpack(db.execute("SELECT * FROM decision WHERE id=?",(cursor.lastrowid,)).fetchone(),"data")
+
+    def links(self, reference, page=1, access=False):
+        with self.connection() as db:
+            origin = self.ref(db,reference)
+            rows = [unpack(row,"data") for row in db.execute("""SELECT * FROM current_link
+                    WHERE source=? OR target=? ORDER BY active DESC,created DESC LIMIT 150""",(reference,reference))]
+            for row in rows:
+                other = row["target"] if row["source"]==reference else row["source"]
+                row["other"] = self.ref(db,other)["name"]
+                row["history"] = [unpack(v,"data") for v in db.execute("""
+                         SELECT * FROM link_version WHERE link_id=? ORDER BY version DESC""",(row["id"],))]
+        canonical = reference.partition(":")[2] if reference.startswith("canonical:") else None
+        return {"origin":origin,"drafts":rows,
+                "canonical":self.catalog.relationships(canonical,page,access) if canonical else None}
+
+    def save_link(self, payload):
+        with self.connection(write=True) as db:
+            link_id = payload.get("id")
+            previous = db.execute("SELECT * FROM current_link WHERE id=?",(link_id,)).fetchone() if link_id else None
+            if link_id and (not previous or payload.get("version")!=previous["version"]):
+                raise Conflict("La relación cambió. Recarga su historial.")
+            source,target,kind = (previous[k] if previous else payload.get(k) for k in ("source","target","kind"))
+            if kind not in LINKS or source==target:
+                raise Invalid("La relación requiere un tipo y dos registros distintos.")
+            first,last = self.ref(db,source),self.ref(db,target)
+            _,allowed,targets = LINKS[kind]
+            if first["category"] not in allowed or targets and last["category"] not in targets:
+                raise Invalid("Las categorías de origen y destino no admiten esta relación.")
+            data = payload.get("data",{})
+            active = not payload.get("archive",False)
+            if payload.get("restore"):
+                if not previous:
+                    raise Invalid("Crea la relación antes de restaurar una versión.")
+                restore = db.execute("SELECT data,active FROM link_version WHERE link_id=? AND version=?",
+                                     (link_id,payload["restore"])).fetchone()
+                if not restore:
+                    raise Missing("No existe esa versión de la relación.")
+                data,active = json.loads(restore["data"]),bool(restore["active"])
+            if not active and previous and data=={}:
+                data = json.loads(previous["data"])
+            if not isinstance(data,dict):
+                raise Invalid("Los requisitos deben ser campos estructurados.")
+            if active and any(ref.get("state") in ("inactive","discarded","archived") for ref in (first,last)):
+                raise Conflict("Un extremo está retirado. Restaura ese borrador antes de vincularlo.")
+            if kind=="spell_access" and active:
+                if data.get("mode") not in ACCESS:
+                    raise Invalid("Selecciona la forma de acceso al conjuro.")
+                if data.get("mode")=="resource" and not data.get("resource_ref"):
+                    raise Invalid("Selecciona el registro del recurso independiente.")
+                if resource := data.get("resource_ref"):
+                    resource_record = self.ref(db,resource)
+                    if resource_record["category"]!="resource" or resource_record.get("state") in (
+                        "inactive","discarded","archived",
+                    ):
+                        raise Invalid("Selecciona un recurso disponible.")
+                for key,lower,upper in (("class_level",1,20),("spell_level",0,9),("uses",1,1000)):
+                    if data.get(key) not in (None,""):
+                        data[key] = number(data[key],lower,upper,"El requisito numérico")
+                required(data.get("reference"),"la fuente o evidencia del acceso")
+            if not previous and db.execute("""SELECT 1 FROM current_link WHERE source=? AND target=? AND kind=?
+                 AND active AND coalesce(json_extract(data,'$.mode'),'')=?""",
+                                          (source,target,kind,data.get("mode",""))).fetchone():
+                raise Conflict("Ya existe esa relación. Ábrela para editar sus requisitos.")
+            if not previous:
+                link_id = uuid.uuid4().hex
+                db.execute("INSERT INTO link VALUES(?,?,?,?)",(link_id,source,target,kind))
+            version = previous["version"]+1 if previous else 1
+            reason = required(payload.get("reason"),"la justificación")
+            db.execute("INSERT INTO link_version VALUES(?,?,?,?,?,?)",
+                       (link_id,version,int(active),compact(data),reason,now()))
+            return unpack(db.execute("SELECT * FROM current_link WHERE id=?",(link_id,)).fetchone(),"data")

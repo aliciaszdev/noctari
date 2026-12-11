@@ -11,6 +11,8 @@ El catálogo de desarrollo **0.3.0** conserva la reconciliación de 01C.1. La fa
 
 ## Reanudación
 
+**01C.3B.1** desarrolla el editor local. Inicia Studio con `& .venv/Scripts/python.exe -X utf8 06_Aplicacion/studio.py`. El compendio se consulta en solo lectura y las escrituras se guardan en la base privada de Studio. La entrega y su [punto de reanudación](Auditorias/FASE_01C3B1_STUDIO.md) incluyen la auditoría de conservación, las pruebas y la matriz de clases. [Propuesta para 01C.3B.2](Auditorias/PROPUESTA_01C3B2.md)
+
 La revisión de staging de **01C.3A** es `5ba97ce8758d`. La [extracción masiva](Auditorias/FASE_01C3A_STAGING.md) registra el respaldo restaurado, el comando de reanudación y las limitaciones de cobertura. `AUD-01C3A` evalúa staging y aptitud por separado. La [propuesta 01C.3B](Auditorias/PROPUESTA_01C3B.md) queda para aprobación expresa.
 
 1. Ejecutar `& .venv/Scripts/python.exe -X utf8 05_Datos/Auditoria/audit.py --phase 01C2B --mode full --run-tests` y abrir `audit.html`. El [cierre de 01C.2B](Auditorias/CIERRE_01C2B.md) conserva una crítica editorial abierta.

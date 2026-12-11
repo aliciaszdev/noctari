@@ -2,6 +2,12 @@
 
 Repositorio oficial [aliciaszdev/noctari](https://github.com/aliciaszdev/noctari).
 
+## Fase 01C.3B.1 · 2026-12-11 · Compendium Studio
+
+- Aplicación local para consultar el catálogo y su evidencia, revisar incidencias, preparar correspondencias y editar borradores versionados.
+- Relaciones tipadas bidireccionales y formularios para declarar acceso a conjuros y requisitos. Las escrituras se guardan fuera del compendio.
+- Auditoría integrada con progreso y cancelación, matriz de clases y mediciones de búsqueda y render local.
+
 ## Fase 01C.3A · 2026-12-11 · staging
 
 - Extracción incremental de los seis manuales locales, con recetas por intervalo, inventario independiente y aislamiento por candidato.
