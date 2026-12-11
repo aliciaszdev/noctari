@@ -14,6 +14,20 @@ SPELLS = {
 }
 PRIORITY = ("Dragón rojo joven","Ghast","Ariete","Inquisidor drow",
             "Gigante de piedra caminante de sueños","Aboleth","Charlatán")
+DROW_EDITORIAL = {
+    "document": "MPMM en español, página física 104 / impresa 103",
+    "printed_and_ocr": {"score":11,"modifier":1},
+    "diagnosis": "printed_editorial_conflict",
+    "rules_2014": {"modifier_for_score_11":0,
+                   "source":"https://www.dndbeyond.com/sources/dnd/basic-rules-2014/using-ability-scores"},
+    "english_digital_correction": {
+        "score":12,"modifier":1,"english_page":102,"reported":"2022-05-18",
+        "status":"La adaptación inglesa anuncia la corrección y la atribuye a Wizards of the Coast.",
+        "source":"https://www.fantasygrounds.com/forums/printthread.php?page=5&pp=40&t=72042",
+    },
+    "spanish_edition_applicability": "unverified",
+    "approved_resolution": None,
+}
 
 
 def spells(ctx):
@@ -60,8 +74,10 @@ def drow(ctx):
                 "xp":fields.get("xp"),"status":row["status"],"critical_fields":[issue["field"] for issue in issues]}
     expected = {"strength":{"score":11,"modifier":1},"challenge":14,"xp":11500,
                 "status":"blocked","critical_fields":["abilities.strength"]}
-    return Outcome("PASS" if observed==expected else "FAIL",{"observed":observed,"expected":expected,"locators":locators},
-                   "La contradicción está impresa. El valor reglamentario requiere una resolución autorizada."
+    return Outcome("PASS" if observed==expected else "FAIL",{"observed":observed,"expected":expected,"locators":locators,
+                   "editorial_assessment":DROW_EDITORIAL},
+                   "El cotejo confirma la contradicción impresa. La aplicabilidad de la corrección inglesa a esta edición "
+                   "y la resolución del propietario siguen pendientes."
                    if observed==expected else "Cambió la evidencia documental o el estado del bloqueo.")
 
 

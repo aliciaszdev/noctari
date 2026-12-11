@@ -19,6 +19,8 @@ Reconciliar por identificadores acreditados, edición, tipo, propietario y conte
 
 La puerta de calidad preparada en 01C.2B separa extracción, completitud, contraste, identidad, aptitud y automatización. Para una incorporación fiable se exige un perfil apto, campos esenciales contrastados, dependencias adjudicadas y cero incidencias críticas o altas abiertas incompatibles con su uso. Una prueba sobre campos aislados mide esa muestra. La validación de un perfil completo debe acreditar sus componentes y continuaciones. La ejecución de mecánicas requiere pruebas independientes.
 
+Los [cotejos de solo lectura](../../05_Datos/Auditoria/README.md#cotejos-humanos-de-la-puerta-de-calidad) permiten ensayar un lote de perfiles con destino canónico activo. Para altas nuevas, categorías sin criterios de completitud y propietarios que solo constan como sección, la reconciliación del lote deberá especificar el destino y aportar referencias suficientes.
+
 ## Incorporación y reversión después de la aprobación
 
 La incorporación usaría un manifiesto aprobado que fija la revisión de staging, el catálogo de destino y las filas elegibles. En una transacción SQLite, validar las claves y los destinos canónicos, crear las versiones, enlazar evidencia y relaciones, actualizar la proyección activa y escribir un registro reversible con los valores anteriores. Confirmar el lote tras comprobar integridad, claves foráneas y unicidad. Un fallo revierte la transacción completa.

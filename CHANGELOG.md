@@ -2,6 +2,11 @@
 
 Repositorio oficial [aliciaszdev/noctari](https://github.com/aliciaszdev/noctari).
 
+## Cierre de 01C.2B · 2026-12-11 · desarrollo
+
+- Auditor 1.2.1 con distribución de motivos por manual y categoría, matriz de incidencias y cotejos humanos vinculados a una revisión. Una prueba verifica la aptitud de un perfil y su componente con evidencia suficiente, usando SQLite de solo lectura.
+- Documentada la corrección comunicada para la adaptación inglesa del Inquisidor drow. El ejemplar español conserva sus valores y el bloqueo sigue pendiente de resolución.
+
 ## Cierre de 01C.2B · 2026-12-09 · desarrollo
 
 - Recuperación de Látigo mental de Tasha, del inventario de conjuros contiguo y de los desafíos de MPMM con glifos deformados.

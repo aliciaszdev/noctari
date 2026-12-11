@@ -1,3 +1,4 @@
+import json
 import sqlite3
 import sys
 import tempfile
@@ -12,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "05_Datos/Auditoria"))
 
 from audit import Audit
-from checks.eligibility import assess
+from checks.eligibility import REQUIRED, assess, audit_profiles
 from checks.integrity import row_differences, schema, schema_change
 from checks.queries import execute, scoped_connection, statements
 from checks.regression import match, read_reference
@@ -133,6 +134,64 @@ class AuditorTests(unittest.TestCase):
         self.assertEqual(blocked["incorporation"],"excluded")
         self.assertEqual(assess(ready,evidence,[],[{"state":"ambiguous"}],
                                 identity_confirmed=True)["incorporation"],"excluded")
+
+    def test_quality_accepts_revision_bound_reviews_without_writing_staging(self):
+        path = self.create_db("quality.sqlite", """
+            CREATE TABLE pdf_review_candidate_page(revision_id,source_id,physical,ordinal,id,name,
+                category,kind,bbox,fields,flags,provenance,status,resolution,canonical_id,origin_version_id);
+            CREATE TABLE pdf_review_field(candidate_id,path,sequence,state,confidence);
+            CREATE TABLE pdf_review_issue(id,candidate_id,severity,code,field,status);
+            CREATE TABLE canonical_entity(id,category,scope);
+            CREATE TABLE canonical_record(version_id,active,canonical_id);
+            INSERT INTO canonical_entity VALUES ('spell:parent','spell','official'), ('summon:child','summon','official');
+            INSERT INTO canonical_record VALUES (42,1,'spell:parent');
+        """)
+        manifest = self.root / "adjudications.json"
+        parent_fields = dict.fromkeys(REQUIRED["spell"], "fixture")
+        child_fields = dict.fromkeys(REQUIRED["summon"], "fixture") | {"spell_heading":"Parent"}
+        references = {}
+        with closing(sqlite3.connect(path)) as setup:
+            for identifier, category, fields, origin in (
+                ("child", "summon", child_fields, None), ("parent", "spell", parent_fields, 42),
+            ):
+                canonical = f"{category}:{identifier}"
+                setup.execute("""INSERT INTO pdf_review_candidate_page VALUES
+                    ('r1','phb',1,1,?,? ,?,'entry','[]',?,'[]','{}','extracted','proposed',?,?)""",
+                              (identifier,identifier,category,json.dumps(fields),canonical,origin))
+                setup.executemany("INSERT INTO pdf_review_field VALUES (?, ?, 1, 'observed', 'native')",
+                                  [(identifier,field) for field in fields])
+                references[identifier] = {
+                    "reviewer":"Fixture", "reference":"Edición de prueba, p. 1",
+                    "identity":{"canonical_id":canonical,"reference":"Identidad de prueba"},
+                    "fields":{field:{"value":fields[field],"sequences":[1],"reference":"p. 1"}
+                              for field in REQUIRED[category]},
+                    "dependencies":{},
+                }
+            setup.commit()
+        references["child"]["dependencies"]["documentary_owner"] = {"target":"parent","reference":"p. 1"}
+        references["parent"]["dependencies"]["origin_version"] = {"target":42,"reference":"p. 1"}
+        before = path.read_bytes()
+        with closing(readonly(path)) as db:
+            ctx = SimpleNamespace(main=db, db=db, revision="r1", in_scope=lambda *_: True,
+                                  args=SimpleNamespace(adjudications=None))
+            self.assertEqual(audit_profiles(ctx).actual["summary"]["incorporation"], {"excluded":2})
+            ctx.args.adjudications = manifest
+            manifest.write_text(json.dumps({"revision":"r1","candidates":references}),encoding="utf-8")
+            audited = audit_profiles(ctx).actual
+            self.assertEqual(audited["summary"]["incorporation"], {"eligible":2})
+            self.assertEqual(audited["summary"]["documentary_extraction"], {"extracted":2})
+            self.assertEqual(audited["distribution"]["total"]["diagnoses"], {"eligible":2})
+            del references["parent"]["dependencies"]["origin_version"]
+            manifest.write_text(json.dumps({"revision":"r1","candidates":references}),encoding="utf-8")
+            self.assertEqual(audit_profiles(ctx).actual["summary"]["incorporation"], {"excluded":2})
+            references["parent"]["fields"]["level"]["value"] = "stale"
+            manifest.write_text(json.dumps({"revision":"r1","candidates":references}),encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "no coinciden"):
+                audit_profiles(ctx)
+            manifest.write_text(json.dumps({"revision":"another","candidates":references}),encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "exactamente la revisión"):
+                audit_profiles(ctx)
+        self.assertEqual(path.read_bytes(), before)
 
     def test_review_sql_retains_rows_but_redacts_prose(self):
         sensitive = "Capítulo privado <script>Texto extenso</script>"

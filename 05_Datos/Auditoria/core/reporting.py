@@ -292,6 +292,13 @@ def closure_summary(report, external):
         lines += [table(("Dimensión","Estado o motivo","Total"),
                         ((key,label,count) for key,group in summary.items() if isinstance(group,dict)
                          for label,count in sorted(group.items()))),""]
+        if breakdown := quality.get("distribution"):
+            lines += ["### Distribución por manual y categoría", "",
+                      "Cada candidato tiene un diagnóstico principal. Los motivos de exclusión pueden coincidir "
+                      "en un mismo candidato. Un hallazgo automático requiere cotejo para establecer su causa.", "",
+                      table(("Manual","Categoría","Candidatos","Diagnósticos","Motivos de exclusión"),
+                            ((row["source_id"],row["category"],row["candidates"],row["diagnoses"],
+                              row["exclusion_reasons"]) for row in breakdown["by_manual_and_category"])),""]
     if priority := get(report,"CLOSE-005"):
         lines += ["### Perfiles prioritarios","",
                   table(("Candidato","Manual y página física","Categoría","Campos pendientes","Hallazgos"),
@@ -317,6 +324,15 @@ def closure_summary(report, external):
                   "en el [catálogo oficial de D&D Beyond](https://www.dndbeyond.com/monsters?ampfilter-resistance=14&filter-type=0&page=47).",
                   "",table(("Campo","Obtenido","Esperado"),((key,value,outcome["expected"][key])
                           for key,value in outcome["observed"].items())),""]
+        if editorial := outcome.get("editorial_assessment"):
+            lines += ["### Fuerza del Inquisidor drow", "",
+                      "El recorte de MPMM 104 (impresa 103), la lectura nativa y el OCR local coinciden en 11 (+1). "
+                      "Las reglas de 2014 asignan +0 a una puntuación de 11. "
+                      f"[Reglas básicas de 2014]({editorial['rules_2014']['source']})", "",
+                      "El responsable de la adaptación inglesa de Fantasy Grounds publicó en 2022 un cambio a "
+                      "Fuerza 12 y lo atribuyó a Wizards of the Coast. Sigue por verificar su aplicación al "
+                      "ejemplar español. Se conservan 11 (+1) y el bloqueo hasta una resolución documentada "
+                      f"del propietario. [Comunicado de Fantasy Grounds]({editorial['english_digital_correction']['source']})", ""]
     if spells := get(report,"CLOSE-001"):
         lines += [table(("Página física TCE","Conjuros inventariados"),spells["inventory"].items()),""]
     if segments := get(report,"CLOSE-003"):
@@ -343,6 +359,19 @@ def render(report, output_format):
             "consultas_actuales":get(report,"PER-001"),"trazas_extraccion_local":get(report,"B-CMP-004")},2)+"\n"
         comparison_file = "COMPARATIVA_01C2B_FINAL.json" if report.get("closure") else "COMPARATIVA_01C2A_01C2B.json"
         artifacts[comparison_file] = json_text(get(report,"B-CMP-001"),2)+"\n"
+        if report.get("closure"):
+            severe = []
+            if quality := get(report,"CLOSE-004"):
+                artifacts["DISTRIBUCION_01C2B_FINAL.json"] = json_text(quality["distribution"],2)+"\n"
+                severe = [{key:row[key] for key in ("id","name","source_id","physical","category",
+                                                   "bbox","diagnosis","severe_issues")}
+                          for row in quality["profiles"] if row["severe_issues"]]
+            original = get(report,"C2-MATRIX",[])
+            artifacts["MATRIZ_INCIDENCIAS_01C2B_FINAL.json"] = json_text({
+                "revision":report["revision"],"matriz_original":original,
+                "transiciones_criticas":get(report,"B-CMP-003"),
+                "resumen_incidencias_abiertas":get(report,"SEM-002"),"perfiles_con_criticas_o_altas":severe,
+            },2)+"\n"
     if "json" in selected:
         artifacts["audit.json"] = json_text(report, 2) + "\n"
     if "md" in selected:

@@ -36,6 +36,7 @@ def parser():
     cli.add_argument("--mode", choices=("quick", "full", "regression"), default="full")
     cli.add_argument("--format", choices=("all", "json", "md", "html"), default="all")
     cli.add_argument("--references", type=Path, default=DATA / "Informes", help="Carpeta de referencias privadas congeladas.")
+    cli.add_argument("--adjudications", type=Path, help="Archivo local de cotejos humanos para el cierre 01C2B completo.")
     test = cli.add_mutually_exclusive_group()
     test.add_argument("--tests", type=Path, default=DATA / "Informes/test_report.json", help="Evidencia JSON de pruebas.")
     test.add_argument("--run-tests", action="store_true", help="Ejecuta unittest en un proceso separado y registra el resultado.")
@@ -74,6 +75,8 @@ class Audit:
             if self.path.resolve()==self.baseline.resolve():
                 raise ValueError("La revisión de cierre requiere un respaldo independiente.")
         self.document_filter = bool(args.manual or args.category)
+        if args.adjudications and (not self.closure or self.document_filter or self.mode != "full" or args.severity):
+            raise ValueError("Los cotejos requieren la auditoría de cierre 01C2B completa y sin filtros.")
         self.sql = None
         if self.config["schema"] < 5 and self.document_filter:
             raise ValueError("Los filtros documentales están disponibles en 01C2 y 01C2A.")
@@ -185,6 +188,9 @@ class Audit:
         verdict, code = decision(results, bool(self.mode != "full" or self.document_filter or self.args.severity))
         scope = {"mode": self.mode, "manual": self.args.manual, "category": self.args.category,
                  "severity": sorted(set(self.args.severity))}
+        if self.args.adjudications:
+            scope["adjudications"] = next((row["actual"]["adjudications_sha256"] for row in results
+                                           if row["id"] == "CLOSE-004" and row["actual"]), "invalid")
         version = self.config["version"] if self.closure else (
             self.policy["01c2b"]["version"] if self.phase=="01C2B" else self.policy["version"])
         return {"schema": 1, "suite_version": version, "phase": self.phase, "suite": f"AUD-{self.phase}",

@@ -132,6 +132,7 @@
   <section id="validacion" aria-labelledby="validation-heading" hidden>
     <div class="section-head"><h2 id="validation-heading">Validación de perfiles</h2></div>
     <div class="split"><div id="validation-states"></div><div id="validation-exclusions"></div></div>
+    <details class="sub"><summary>Diagnóstico por manual y categoría</summary><div id="validation-diagnoses" class="detail"></div></details>
     <details class="sub"><summary>Campos incompletos y dependencias</summary><div id="validation-fields" class="detail"></div></details>
   </section>
   <section id="comparacion" aria-labelledby="comparison-title">
@@ -302,6 +303,15 @@ if (validation) {
     identity_unconfirmed:"Identidad sin confirmar",dependencies_unconfirmed:"Dependencias sin confirmar"};
   table(element("validation-exclusions"),["Motivo de exclusión","Candidatos"],
     Object.entries(validation.exclusion_reasons).map(([key,value]) => [reasons[key] ?? key,value]));
+  const diagnoses = {eligible:"Apto", pending_documentary_review:"Cotejo documental pendiente",
+    confirmed_editorial_conflict:"Contradicción editorial confirmada", confirmed_extraction_defect:"Defecto de extracción confirmado",
+    severe_finding_to_resolve:"Hallazgo grave pendiente", incomplete_or_unmodelled:"Incompleto o pendiente de modelar",
+    field_uncertainty_to_resolve:"Incertidumbre de campo pendiente"};
+  const breakdown = data("CLOSE-004").distribution?.by_manual_and_category ?? [];
+  table(element("validation-diagnoses"),["Manual","Categoría","Candidatos","Diagnósticos","Motivos de exclusión"],
+    breakdown.map(row => [row.source_id.toUpperCase(),categories[row.category] ?? row.category,row.candidates,
+      Object.entries(row.diagnoses).map(([key,value]) => diagnoses[key] + " · " + value).join(", "),
+      Object.entries(row.exclusion_reasons).map(([key,value]) => reasons[key] + " · " + value).join(", ")]));
   table(element("validation-fields"),["Tipo","Campo o estado","Casos"],
     [...Object.entries(validation.missing_critical_fields).map(([field,count]) => ["Campo requerido",field,count]),
       ...Object.entries(validation.dependencies).map(([state,count]) => ["Dependencia",state,count])]);

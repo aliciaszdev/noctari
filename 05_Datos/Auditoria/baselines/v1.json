@@ -4,7 +4,7 @@
   "01c2b": {
     "version": "1.1.0",
     "closure": {
-      "version": "1.2.0",
+      "version": "1.2.1",
       "previous_revision": "e264850a3d35d63086d499fa572db3dc04c9d64734829be64ce25cb23e2ff5da",
       "baseline": "antes-cierre-01c2b.sqlite",
       "baseline_sha": "12ec8b60a25911e2646588ec138c748588f91bb5e96247a03fd9cf52cc3df0d8"
