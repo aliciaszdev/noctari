@@ -101,7 +101,8 @@ def lots(ctx):
         pages[entry["manual"]].update(range(first,last+1))
     expected = {book:Counter(range(1,n+1)) for book,n in ctx.policy["pages"].items()}
     if pages!=expected:
-        return Outcome("FAIL",{"pages":pages},"La planificación dejó páginas repetidas o sin procesar.")
+        return Outcome("FAIL",{"pages":{book:dict(counts) for book,counts in pages.items()}},
+                       "La planificación dejó páginas repetidas o sin procesar.")
     path = input_folder(ctx)/"PUBLICACION_01C3A.json"
     local = read_json(path)
     retry = local.get("retry") if local.get("revision")==ctx.revision else None
@@ -118,7 +119,8 @@ def lots(ctx):
     for trial in trials:
         trial["processed"] = json.loads(trial["processed"] or "null")
     return Outcome("PASS",{"lots":batch,"retry":retry,"revision":ctx.revision,
-                          "by_manual":dict(by_manual),"extractor_ms":dict(extractor_time),"trials":trials,
+                          "by_manual":{book:dict(counts) for book,counts in by_manual.items()},
+                          "extractor_ms":dict(extractor_time),"trials":trials,
                           "selective":published.get("execution"),"max_bytes":published["memory_bytes"]})
 
 
@@ -230,4 +232,5 @@ def checks(ctx, results):
             yield Check(f"01C3A-REG-{index:02}",spec["name"],"Regresión","medium",spec.get("checks"),
                         "Cotejo local independiente",lambda spec=spec:evaluate_sample(ctx,spec))
     yield Check("MASS-008","Aislamiento de discrepancias de la muestra completa","Extracción masiva","high",[],
-                "Resultados históricos y nueva muestra independiente",lambda:verify_failed_are_reviewed(results))
+                "Resultados históricos y nueva muestra independiente",
+                lambda:verify_failed_are_reviewed(results,("01C2-REG-","01C2A-REG-","01C2B-REG-","01C3A-REG-")))

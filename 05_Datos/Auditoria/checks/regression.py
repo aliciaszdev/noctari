@@ -241,11 +241,11 @@ def evaluate_b(ctx, case):
                    "" if passed else "Presencia, unicidad o valores de campo difieren de la referencia.")
 
 
-def verify_failed_are_reviewed(results):
+def verify_failed_are_reviewed(results, prefixes=("01C2A-REG-",)):
     rows = []
     for result in results:
         actual = result.get("actual")
-        if result["id"].startswith("01C2A-REG-") and result["status"] == "FAIL" and actual:
+        if result["id"].startswith(prefixes) and result["status"] == "FAIL" and actual:
             if actual["after"]["status"] in ("extracted", "contrasted", "eligible"):
                 rows.append({"check": result["id"], "name": actual["name"], "status": actual["after"]["status"]})
     return Outcome("FAIL" if rows else "PASS", rows,

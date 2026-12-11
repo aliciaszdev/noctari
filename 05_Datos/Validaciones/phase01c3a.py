@@ -209,6 +209,7 @@ def execute(db, path, *, baseline=BACKUP, selected=(), only_batches=()):
                 result = previous | {"retry":{"seconds":time.perf_counter()-started,"processed":processed,
                                                "avoided_batches":len(done)-len(processed)}}
                 write_json(publication,result)
+                write_json(folder/"PROGRESO_01C3A.json",checkpoint() | {"revision":revision,"next_operation":"audit"})
                 return result
             candidates = list(inspect(work,layout_key=LAYOUT))
             report = {"revision":revision,"parent":PARENT,"baseline_sha":baseline_sha,"lots":done,

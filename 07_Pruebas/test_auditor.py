@@ -16,7 +16,7 @@ from audit import Audit
 from checks.eligibility import REQUIRED, assess, audit_profiles
 from checks.integrity import row_differences, schema, schema_change
 from checks.queries import execute, scoped_connection, statements
-from checks.regression import match, read_reference
+from checks.regression import match, read_reference, verify_failed_are_reviewed
 from checks.repository import private_path
 from core.model import Check, Outcome, decision, readonly, run_check
 from core.reporting import regression_summary, review_sql, short_value
@@ -25,6 +25,13 @@ from core.reporting import regression_summary, review_sql, short_value
 class AuditorTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+
+    def test_mass_sample_requires_failed_profiles_to_be_isolated(self):
+        result = {"id":"01C3A-REG-01","status":"FAIL",
+                  "actual":{"name":"Muestra","after":{"status":"extracted"}}}
+        self.assertEqual(verify_failed_are_reviewed([result],("01C3A-REG-",)).status,"FAIL")
+        result["actual"]["after"]["status"] = "review_pending"
+        self.assertEqual(verify_failed_are_reviewed([result],("01C3A-REG-",)).status,"PASS")
 
     def create_db(self, filename, script):
         path = self.root / filename
