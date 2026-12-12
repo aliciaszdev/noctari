@@ -148,6 +148,7 @@ def report_html(report):
                    for category,data in sorted(report["comparison"].items()))
     headers = "".join("<th>"+title+"</th>" for title in TITLES.values())
     scenarios = "".join("<li>"+html.escape(scenario)+"</li>" for scenario in report["browser"].get("scenarios",[]))
+    failures = ", ".join(report["documentary_failures"])
     return f"""<!doctype html><html lang="es"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Noctari · 01C.3B.2</title><style>
@@ -159,6 +160,8 @@ th{{background:#352846}} .pass td:last-child{{color:#a7dfc3}} .pending td:last-c
 <p>Commit {html.escape(report['commit'])} · <a href="AUDIT_REVIEW_01C3B2.md">Informe Markdown</a> ·
 <a href="audit.json">Informe JSON</a></p>
 <h2>Controles</h2><table><thead><tr><th>Control</th><th>Resultado</th></tr></thead><tbody>{checks}</tbody></table>
+<p>Controles documentales con fallo en la revisión auditada · {html.escape(failures or 'ninguno')}.</p>
+<p><a href="INCIDENCIAS_01C3B2.json">Incidencias y cotejos</a></p>
 <h2>Cobertura mecánica</h2><div class="table"><table><thead><tr><th>Categoría</th>{headers}</tr></thead>
 <tbody>{rows}</tbody></table></div><h2>Pruebas funcionales</h2><ol>{scenarios}</ol></html>"""
 
@@ -180,7 +183,7 @@ def main(argv=None):
     profiles,index = saved["profiles"],saved["index"]
     coverage = profiles["coverage"]
     field_delta = compare_fields(load(previous/"FIELDS_01C3B1B.json"),profiles["fields"])
-    comparison = {category:{point:{key:data.get(key,0) for key in MEASURES}
+    comparison = {category:{point:{key:int(data.get(key,0)) for key in MEASURES}
                             for point,data in (("before",before[category]),("after",values))}
                   for category,values in coverage.items()}
     documentary = load(args.documentary)
@@ -226,7 +229,8 @@ def main(argv=None):
         "PERFILES":profiles["empty"],"PROGRESIONES":{key:values for key,values in coverage.items()
                                                    if key in ("class","subclass","progression")},
         "CLASES_SUBCLASES":{key:coverage[key] for key in ("class","subclass","class_feature","progression")},
-        "RAZAS_Y_RASGOS":{key:coverage[key] for key in ("race","subrace","lineage","racial_trait")},
+        "RAZAS_Y_RASGOS":{key:coverage.get(key,{"identities":0,"processed":0})
+                         for key in ("race","subrace","lineage","racial_trait")},
         "DOTES_Y_TRASFONDOS":[row for row in index["candidates"] if row["category"] in ("feat","background")],
         "CONJUROS_Y_ACCESOS":[{"id":entry["id"],"rows":[row for row in entry["rows"] if row["kind"]=="spell_access"]}
                              for entry in profiles["relations"] if any(row["kind"]=="spell_access" for row in entry["rows"])],
