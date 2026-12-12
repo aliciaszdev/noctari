@@ -2,6 +2,13 @@
 
 Repositorio oficial [aliciaszdev/noctari](https://github.com/aliciaszdev/noctari).
 
+## Fase 01C.3B.2 · 2026-12-12 · Catálogo editorial
+
+- Catálogo por categorías con propuestas documentales y fichas privadas, filtros de estado y expedientes enlazados.
+- Lectura por pestañas, panel de detalle, acceso a conjuros por grado y edición contextual.
+- Recuperación de campos documentados en herramientas, vehículos y progresiones. Auditoría por categoría, cotejo de incidencias y comparación con 01C.3B.1B.
+- Entrega para aceptación técnica y funcional. [Guía y comandos de comprobación](01_Documentacion/Auditorias/FASE_01C3B2_STUDIO.md)
+
 ## Fase 01C.3B.1B · 2026-12-12 · Reconciliación
 
 - Resolución local por campo desde las versiones históricas y las extracciones 2014 enlazadas, con procedencia y comparativa de publicaciones.

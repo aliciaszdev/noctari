@@ -177,7 +177,7 @@ class Handler(BaseHTTPRequestHandler):
         studio = self.studio
         catalog = studio.catalog
         revision = q.get("revision") or REVISION
-        if route in ("/","/app.js","/editor.js","/unified.js","/style.css","/icons.svg"):
+        if route in ("/","/app.js","/editor.js","/reading.js","/unified.js","/style.css","/icons.svg"):
             path = STATIC/("index.html" if route=="/" else route.removeprefix("/"))
             self.reply(path.read_bytes(),mimetypes.guess_type(path)[0] or "application/octet-stream")
             return
@@ -211,7 +211,9 @@ class Handler(BaseHTTPRequestHandler):
             "/api/publication":lambda:studio.publication(revision),
             "/api/classes":lambda:class_coverage(catalog,revision),
             "/api/studio/catalog":lambda:studio.editor.catalogue(revision,q),
-            "/api/studio/sheet":lambda:studio.editor.sheet(revision,q.get("ref"),q.get("edition"),q.get("version")),
+            "/api/studio/sheet":lambda:studio.editor.sheet(revision,q.get("ref"),q.get("edition"),q.get("version"),
+                                                           q.get("display")=="compact"),
+            "/api/studio/sheet-links":lambda:studio.editor.sheet_links(revision,q.get("ref"),q.get("edition"),q.get("kinds")),
             "/api/studio/review":lambda:studio.editor.review(revision,q.get("id")),
             "/api/studio/normalizations":lambda:studio.editor.normalizations(revision,q),
             "/api/studio/glossary":studio.editor.glossary,

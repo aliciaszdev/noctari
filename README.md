@@ -29,6 +29,8 @@ Desde la raíz, inicia Studio con `& .\.venv\Scripts\python.exe -X utf8 .\06_Apl
 
 `fase/01c3b1b` añade perfiles unificados por identidad, procedencia por campo, progresiones dentro de las clases y comparaciones de publicaciones y variantes. [Guía del compendio unificado](01_Documentacion/Auditorias/FASE_01C3B1B_COMPENDIO.md)
 
+`fase/01c3b2` reúne propuestas documentales y trabajo privado en el catálogo, añade fichas por pestañas y carga relaciones al consultar su sección. Los manuales y los resultados de cotejo permanecen en local. [Guía de consulta, auditoría y revisión](01_Documentacion/Auditorias/FASE_01C3B2_STUDIO.md)
+
 - [Operaciones de datos](05_Datos/README.md)
 - [Noctari Auditor y comando de auditoría](05_Datos/Auditoria/README.md)
 - [Arquitectura](01_Documentacion/Arquitectura/COMPENDIUM.md)

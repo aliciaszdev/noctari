@@ -160,6 +160,7 @@ def test_flows(browser, url, output):
     browser.click("Duplicar")
     browser.click("Guardar borrador")
     browser.wait("location.hash!=="+json.dumps(draft_hash)+" && document.querySelector('main h1')?.textContent.endsWith('(copia)')")
+    browser.click("Historial",".reading-tabs")
     browser.click("Archivar")
     browser.click("Confirmar","#confirm")
     browser.click("Restaurar")
@@ -199,6 +200,7 @@ def test_flows(browser, url, output):
     browser.wait("document.querySelector('.editor-tab:not([hidden])').innerText.includes('Siempre preparado')")
     browser.capture(output/"07-acceso-conjuros.png")
     browser.click("Mago")
+    browser.click("Conjuros",".reading-tabs")
     browser.wait("document.querySelector('main h1')?.textContent==='Mago' && "
                  "document.querySelector('main').innerText.includes('Luz de prueba')")
     covered.append("Conjuro bilingüe → requisitos de clase y subclase → relación visible desde ambos lados")

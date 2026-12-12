@@ -1200,8 +1200,10 @@ async function render() {
     if(selected)node.setAttribute("aria-current","page");
     else node.removeAttribute("aria-current");
   }
-  $("sidebar").classList.remove("is-open");
-  $("menu-button").setAttribute("aria-expanded","false");
+  if(matchMedia("(max-width:690px)").matches){
+    $("sidebar").classList.remove("is-open");
+    $("menu-button").setAttribute("aria-expanded","false");
+  }
   if(ui.renderUrl){URL.revokeObjectURL(ui.renderUrl);ui.renderUrl=null;}
   content.setAttribute("aria-busy","true");
   content.replaceChildren(empty("Cargando…"));
@@ -1226,8 +1228,18 @@ async function start() {
     buildStudioNav($("nav"));
     $("search-icon").append(icon("search"));
     $("menu-button").append(icon("menu"));
+    const narrow=matchMedia("(max-width:690px)");
+    const shell=document.querySelector(".shell");
+    function navigationState(){
+      const folded=pref("navigation-collapsed",false);
+      shell.classList.toggle("navigation-collapsed",folded);
+      $("menu-button").setAttribute("aria-expanded",String(!narrow.matches&&!folded));
+    }
+    navigationState();
+    narrow.addEventListener("change",navigationState);
     $("menu-button").addEventListener("click",()=>{
-      const opened=$("sidebar").classList.toggle("is-open");
+      const opened=narrow.matches?$("sidebar").classList.toggle("is-open"):shell.classList.toggle("navigation-collapsed")===false;
+      if(!narrow.matches)remember("navigation-collapsed",!opened);
       $("menu-button").setAttribute("aria-expanded",String(opened));
     });
     const revision=$("revision");
@@ -1261,6 +1273,8 @@ async function start() {
       if(ui.dirty&&!await confirmChange("Salir del borrador","Se descartarán los cambios sin guardar.")){
         history.replaceState(null,"",ui.route);return;
       }
+      if(ui.route?.startsWith("#ficha?")&&document.querySelector(".reading-workbench"))
+        readingScroll.set(ui.route,window.scrollY);
       ui.dirty=false;render();
     });
     await render();

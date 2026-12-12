@@ -53,6 +53,10 @@ def kind_context(row):
         return "subrace",target,origin,context
     if origin_category=="race" and target_category=="subrace" and kind in ("subraces","subspecies"):
         return "subrace",origin,target,context
+    if kind in ("variant_of","variants") and origin_category==target_category:
+        if kind=="variant_of":
+            origin,target = target,origin
+        return "variant",origin,target,context
     if (origin_category=="spell" and kind in ("classes","subclasses") and target_category in ("class","subclass")):
         return "spell_access",target,origin,context or "list"
     if target_category=="spell" and kind in ("spell","spells","spell_access"):
@@ -72,16 +76,19 @@ def kind_context(row):
     return "other",origin,target,path
 
 
-def raw_links(db, ids):
+def raw_links(db, ids, include_spell_access=True):
     if not ids:
         return []
     placeholders = ",".join("?" for _ in ids)
+    access = "" if include_spell_access else """
+        AND NOT ((x.origin_id LIKE 'spell:%' AND x.kind IN ('classes','subclasses'))
+          OR (x.target_id LIKE 'spell:%' AND x.kind IN ('spell','spells','spell_access')))"""
     return [dict(row) for row in db.execute(f"""SELECT x.origin_id AS origin,x.target_id AS target,x.kind,x.field_path,
         x.target_needs_context,v.source_id,v.digest,v.page,v.page_printed,x.version_id,
         json_extract(v.payload,'$.level') AS level,json_extract(v.payload,'$.subclass.index') AS subclass
         FROM canonical_relation x JOIN entity_version v ON v.id=x.version_id AND v.active
         JOIN source s ON s.id=v.source_id AND s.edition='2014'
-        WHERE x.origin_id IN ({placeholders}) OR x.target_id IN ({placeholders})""",(*ids,*ids))]
+        WHERE (x.origin_id IN ({placeholders}) OR x.target_id IN ({placeholders})){access}""",(*ids,*ids))]
 
 
 def consolidate(rows):
@@ -109,8 +116,8 @@ def labels_for(db, ids):
         f"SELECT id,name_es,name_en,category FROM canonical_entity WHERE id IN ({marks})",tuple(sorted(ids)))}
 
 
-def for_entities(db, ids, rows=None):
-    original = raw_links(db,ids) if rows is None else rows
+def for_entities(db, ids, rows=None, include_spell_access=True):
+    original = raw_links(db,ids,include_spell_access) if rows is None else rows
     groups = consolidate(original)
     labels = labels_for(db,{identifier for g in groups for identifier in (g["origin"],g["target"])})
     result = defaultdict(list)

@@ -7,12 +7,13 @@ import uuid
 
 from .catalog import unpack
 from .configurations import Configurations
+from .editorial import Editorial
 from .inheritance import apply, diff, display_changes
 from .model import REVISION, Conflict, Invalid, Missing, compact, folded, now, number, required
 from .profiles import (ABILITIES, REQUIREMENT_TARGETS, VERIFIED_NAMES, VOCABULARY, ability_modifier,
                        approval_findings, from_document, validate)
 from .reconciliation import Reconciliation, editor_data
-from .reconcile_fields import name_key
+from .reconcile_fields import name_key, project
 
 
 GLOSSARY = (
@@ -49,6 +50,7 @@ class Editor:
         self.catalog = workspace.catalog
         self.reconciliation = Reconciliation(self.catalog)
         self.configurations = Configurations(self.catalog)
+        self.editorial = Editorial(workspace)
 
     def info(self):
         with self.catalog.connection() as db:
@@ -65,6 +67,8 @@ class Editor:
         query = dict(filters, studio="yes")
         if area == "drafts":
             return self.workspace.drafts(query)
+        if area == "working":
+            return self.working_catalogue(revision,query)
         if area not in ("canonical", "documentary"):
             raise Invalid("Selecciona una forma de consulta del catálogo.")
         q = filters.get("q","")
@@ -83,6 +87,30 @@ class Editor:
                 row["name"] = next((p["proposal"] for p in row["normalizations"] if p["field"]=="name"),row["name"])
             elif profile := unified.get(row["id"]):
                 self._list_profile(row,profile)
+        return result
+
+    def working_catalogue(self, revision, filters):
+        bonus = re.fullmatch(r"(.+?)\s*\+([1-3])",(filters.get("q") or "").strip())
+        if bonus or filters.get("status")=="variants":
+            variants = self._variant_catalog(revision,dict(filters,variants="only"),bonus)
+            for row in variants["rows"]:
+                row["type"] = "configuration"
+            if bonus:
+                return variants
+        result = self.editorial.listing(revision,filters)
+        rows = [row for row in result["rows"] if row["type"]=="canonical"]
+        candidates = [row for row in result["rows"] if row["type"]=="candidate"]
+        if candidates:
+            with self.catalog.connection() as db:
+                for row in candidates:
+                    document = self.catalog.candidate(db,revision,row["id"])
+                    row["profile"] = project(row["category"],document["fields"],"document","es",row["kind"])
+        if rows:
+            profiles = self.reconciliation.profiles(revision,rows,with_relations=False)
+            for row in rows:
+                self._list_profile(row,profiles[row["id"]])
+        if filters.get("status")=="variants":
+            result["configurations"] = variants
         return result
 
     @staticmethod
@@ -139,8 +167,8 @@ class Editor:
                 ORDER BY CASE status WHEN 'blocked' THEN 1 ELSE 0 END,source_id,physical,id LIMIT 25""",
                                                    (revision,identifier))]
 
-    def _canonical_data(self, revision, identifier, edition=None):
-        profile = self.reconciliation.sheet(revision,identifier,edition)
+    def _canonical_data(self, revision, identifier, edition=None, include_spell_access=True):
+        profile = self.reconciliation.sheet(revision,identifier,edition,include_spell_access)
         return profile,editor_data(profile)
 
     def _base(self, db, revision, reference, edition=None, seen=(), pinned=None):
@@ -196,7 +224,7 @@ class Editor:
             FROM current_draft WHERE source_ref=? AND state IN ('draft','hidden')
             ORDER BY updated DESC,id LIMIT 50""",(reference,))]
 
-    def sheet(self, revision, reference, edition=None, version=None):
+    def sheet(self, revision, reference, edition=None, version=None, compact_reading=False):
         revision = revision or REVISION
         if not isinstance(reference,str):
             raise Invalid("Selecciona la ficha que quieres consultar.")
@@ -205,7 +233,7 @@ class Editor:
             return {"category":profile["category"],"data":data,"configuration":option,
                     "base_ref":"canonical:"+profile["id"],"changes":changes,"documents":[]}
         if reference.startswith("canonical:"):
-            canonical,data = self._canonical_data(revision,reference.partition(":")[2],edition)
+            canonical,data = self._canonical_data(revision,reference.partition(":")[2],edition,not compact_reading)
             with self.workspace.connection() as db:
                 drafts = self._drafts_for(db,reference)
                 documentary_drafts = [item for candidate in canonical["documents"]
@@ -213,6 +241,8 @@ class Editor:
             provenance = canonical["provenance"]
             if provenance:
                 provenance = dict(provenance,id=provenance["candidate_id"],revision_id=revision,physical=provenance["page"])
+            if compact_reading:
+                canonical = {**canonical,"relations":[]}
             return {"category":canonical["category"],"data":data,"provenance":provenance,
                     "documents":canonical["documents"],"drafts":drafts,"findings":[],"unified":canonical,
                     "documentary_drafts":documentary_drafts,
@@ -267,8 +297,28 @@ class Editor:
                     "approval_findings":approval_findings(category,copy.deepcopy(data["fields"])),
                     "provenance":provenance,"documents":related,"stale_translations":stale,"changes":changes,
                     "base_ref":original or None,"drafts":drafts,"historical_version":version}
+        editorial = next((row for row in self.editorial.index(parsed_revision)["candidates"] if row["id"]==candidate),None)
         return {"category":category,"data":data,"provenance":provenance,"documents":related,
-                "drafts":drafts,"findings":validate(copy.deepcopy(data["fields"])),"normalizations":normalizations}
+                "drafts":drafts,"findings":validate(copy.deepcopy(data["fields"])),"normalizations":normalizations,
+                "editorial":editorial,"reading":project(category,document["fields"],"document","es",document["kind"])}
+
+    def sheet_links(self, revision, reference, edition, kinds):
+        if not reference or not reference.startswith("canonical:"):
+            raise Invalid("Selecciona una identidad del compendio.")
+        allowed = set((kinds or "").split(","))
+        profile = self.reconciliation.sheet(revision,reference.partition(":")[2],edition,"spell_access" in allowed)
+        rows = [row for row in profile["relations"] if row["kind"] in allowed]
+        spells = sorted({row["other"] for row in rows if row["other"].startswith("spell:")})
+        if spells:
+            marks = ",".join("?" for _ in spells)
+            with self.catalog.connection() as db:
+                levels = {row["canonical_id"]:row["level"] for row in db.execute(f"""
+                    SELECT r.canonical_id,CASE WHEN min(s.level)=max(s.level) THEN min(s.level) END AS level
+                      FROM canonical_record r JOIN spell s ON s.version_id=r.version_id
+                      JOIN source o ON o.id=r.source_id AND o.edition='2014'
+                     WHERE r.active AND r.canonical_id IN ({marks}) GROUP BY r.canonical_id""",spells)}
+            rows = [{**row,"spell_level":levels.get(row["other"])} for row in rows]
+        return {"rows":rows}
 
     def save(self, payload):
         reason = "Edición desde la ficha"

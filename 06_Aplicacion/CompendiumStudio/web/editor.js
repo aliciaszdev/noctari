@@ -53,9 +53,10 @@ function sheetLink(reference,title,extra={},cls="") {
 
 function viewReference(row,view) {
   if(row.configuration)return row.id;
-  return view==="documentary" ? "candidate:"+ui.revision+"/"+row.id :
-    view==="drafts" ? "draft:"+row.id : "canonical:"+row.id;
+  return view==="documentary"||row.type==="candidate" ? "candidate:"+ui.revision+"/"+row.id :
+    view==="drafts"||row.type==="draft" ? "draft:"+row.id : "canonical:"+row.id;
 }
+const libraryOrigins=new Map();
 
 function studioPager(data,change) {
   const last = Math.max(1,Math.ceil(data.total/data.limit));
@@ -72,40 +73,45 @@ function studioPager(data,change) {
 
 async function studioLibrary(container,params) {
   let category=params.get("category")||"";
-  let view=params.get("view")||"canonical";
+  let view=params.get("view")||"working";
   let serial=0, timer;
   const output=h("div",{class:"panel"});
   const query=input("q",params.get("q")||"",{type:"search",placeholder:"Nombre en español o inglés"});
   const source=select("manual",opt("Todas las fuentes",ui.info.books),params.get("manual")||"");
-  const sort=select("sort",[["name","Nombre A–Z"],["name_desc","Nombre Z–A"],["updated","Última modificación"]],"name");
-  const perPage=select("limit",[[10,"10"],[25,"25"],[50,"50"],[100,"100"]],String(pref("library-page-size",25)));
-  const level=select("level",[["","Todos"],...Array.from({length:10},(_,i)=>[String(i),i===0?"Trucos":String(i)])],"");
+  const sort=select("sort",[["name","Nombre A–Z"],["name_desc","Nombre Z–A"],["updated","Última modificación"]],params.get("sort")||"name");
+  const perPage=select("limit",[[10,"10"],[25,"25"],[50,"50"],[100,"100"]],params.get("limit")||String(pref("library-page-size",25)));
+  const level=select("level",[["","Todos"],...Array.from({length:10},(_,i)=>[String(i),i===0?"Trucos":String(i)])],params.get("level")||"");
   const state=select("state",opt("Cualquier estado",{draft:"Borrador",hidden:"Oculto",archived:"Archivado",
-    inactive:"Desactivado",discarded:"Descartado"}),"");
+    inactive:"Desactivado",discarded:"Descartado"}),params.get("state")||"");
+  const editorial=select("status",[["all","Todas"],["reviewed","Revisadas"],["pending","Pendientes"],
+    ["issues","Con incidencias"],["drafts","Borradores"],["homebrew","Homebrew"],["archived","Archivadas"],
+    ["variants","Variantes"],["documentary","Expedientes documentales"]],params.get("status")||"all");
   const variants=select("variants",[["base","Entidades base"],["only","Configuraciones"],["both","Base y configuraciones"]],
     params.get("variants")||"base");
   const visibleFilters=h("div",{class:"library-filters"},fieldLabel("Buscar",query),
     ...(!category ? [fieldLabel("Categoría",select("category",opt("Todas",ui.info.categories),"",{onchange:event=>{
-      category=event.target.value;drawTabs();refresh(1);
+      category=event.target.value;drawTabs();refresh(1,true);
     }}))] : []),
     fieldLabel("Orden",sort),fieldLabel("Por página",perPage));
   const contextualFilters=h("div",{class:"library-filters library-context"});
-  const modeNames={canonical:"Compendio",drafts:"Borradores locales"};
+  const modeNames={working:"Catálogo",canonical:"Compendio activo",drafts:"Borradores locales"};
   if(view==="documentary")modeNames.documentary="Expedientes documentales";
-  const tabs=makeTabs(Object.entries(modeNames),view,key=>{view=key;drawTabs();refresh(1);});
+  const tabs=makeTabs(Object.entries(modeNames),view,key=>{view=key;drawTabs();refresh(1,true);});
   const tabsHost=h("div",{class:"library-tabs"},tabs);
   const descriptions={
+    working:"",
     canonical:"Consulta el perfil unificado de cada identidad y sus fuentes.",
     documentary:"Fichas extraídas de los manuales. Su lectura y aptitud requieren cotejo.",
     drafts:"Cambios locales, variantes y fichas personales. Puedes retomarlos desde aquí.",
   };
   const context=h("p",{class:"meta library-context"});
   function drawTabs() {
-    tabsHost.replaceChildren(makeTabs(Object.entries(modeNames),view,key=>{view=key;drawTabs();refresh(1);}));
+    tabsHost.replaceChildren(makeTabs(Object.entries(modeNames),view,key=>{view=key;drawTabs();refresh(1,true);}));
     context.textContent=descriptions[view];
     contextualFilters.replaceChildren(...[
       view!=="drafts" && fieldLabel("Manual",source),
-      ["canonical","documentary"].includes(view) && category==="spell" && fieldLabel("Nivel",level),
+      ["working","canonical","documentary"].includes(view) && category==="spell" && fieldLabel("Nivel",level),
+      view==="working" && fieldLabel("Estado editorial",editorial),
       view==="drafts" && fieldLabel("Estado",state),
       view==="drafts" && params.get("view")==="drafts" && h("span",{class:"meta"},"Solo contenido personal"),
       view==="canonical" && ["weapon","armor","shield"].includes(category) && fieldLabel("Mostrar",variants),
@@ -131,36 +137,60 @@ async function studioLibrary(container,params) {
     };
     return (details[category]||[]).map(value=>value===""||value===undefined ? null : value);
   }
-  async function refresh(page=1) {
+  function rowTable(rows) {
+    const columns=["Nombre",...(!category?["Categoría"]:[]),...(dataLabels[category]||[]),"Procedencia","Estado",""];
+    return table(columns,rows.map(row=>{
+      const ref=viewReference(row,view);
+      const candidate=row.type==="candidate", privateRow=row.type==="draft"||view==="drafts";
+      const name=sheetLink(ref,h("span",{},row.name,row.name_en&&row.name_en!==row.name?smaller(row.name_en):null),{},"row-link");
+      const dossier=candidate&&["ambiguous","expediente","unlinked"].includes(row.state);
+      const editorialState={proposal:"Propuesta documental",ambiguous:"Identidad por resolver",expediente:"Expediente",
+        linked:"Vinculado",unlinked:"Por identificar"};
+      return [name,...(!category?[cat(row.category)]:[]),...summaryCells(row),
+        privateRow?label(row.scope):row.source_id?book(row.source_id):"Compendio",
+        privateRow?(row.profile?.editorial==="approve"?chip("Aprobado localmente","good"):status(row.state)):
+          candidate?chip(editorialState[row.state],row.has_issues?"warning":""):
+          view==="documentary"?status(row.status):row.configuration?chip("Configuración"):chip(readingStates[row.completion?.state]||"Identidad"),
+        dossier?link("expediente","Revisar",{id:row.id,revision:ui.revision},"text-button"):
+          row.configuration?sheetLink(ref,"Comparar",{},"text-button"):sheetLink(ref,"Editar",{mode:"edit"},"text-button")];
+    }),category?cat(category):"Fichas");
+  }
+  async function refresh(page=1,updateRoute=false) {
     const ticket=++serial;
     output.setAttribute("aria-busy","true");
     try {
       const filters={view,revision:ui.revision,category,q:query.value.trim(),sort:sort.value,limit:perPage.value,page};
       if(view==="drafts")Object.assign(filters,{state:state.value,scope:params.get("view")==="drafts"?"homebrew":""});
       else Object.assign(filters,{manual:source.value,level:category==="spell"?level.value:"",
-        variants:["weapon","armor","shield"].includes(category)?variants.value:undefined});
+        status:view==="working"?editorial.value:undefined,
+        variants:view==="canonical"&&["weapon","armor","shield"].includes(category)?variants.value:undefined});
+      if(updateRoute&&container.isConnected){
+        const address=href("fichas",{...filters,revision:undefined,scope:undefined,view:view==="working"?undefined:view,
+          sort:filters.sort==="name"?undefined:filters.sort,page:page===1?undefined:page});
+        history.replaceState(null,"",address);
+        ui.route=location.hash;
+      }
+      if(container.isConnected)libraryOrigins.set(category,location.hash);
       const data=await request("/api/studio/catalog",filters);
       if(ticket!==serial)return;
-      const columns=["Nombre",...(!category?["Categoría"]:[]),...(dataLabels[category]||[]),"Procedencia","Estado",""];
-      const rows=data.rows.map(row=>{
-        const ref=viewReference(row,view);
-        const name=sheetLink(ref,h("span",{},row.name,row.name_en&&row.name_en!==row.name?smaller(row.name_en):null),{},"row-link");
-        return [name,...(!category?[cat(row.category)]:[]),...summaryCells(row),
-          view==="drafts"?label(row.scope):row.source_id?book(row.source_id):"Compendio",
-          view==="drafts"?(row.profile?.editorial==="approve"?chip("Aprobado localmente","good"):status(row.state)):
-            view==="documentary"?status(row.status):row.configuration?chip("Configuración"):chip(readingStates[row.completion?.state]||"Identidad"),
-          row.configuration?sheetLink(ref,"Comparar",{},"text-button"):sheetLink(ref,"Editar",{mode:"edit"},"text-button")];
-      });
-      output.replaceChildren(rows.length?table(columns,rows,category?cat(category):"Fichas"):
-        empty("No hay fichas con esos filtros. Prueba otro nombre o cambia la procedencia."),
-        studioPager(data,refresh));
+      const counts=data.counts;
+      const options=data.configurations;
+      output.replaceChildren(...[
+        counts&&h("p",{class:"catalogue-counts meta",role:"status"},count(counts.canonical)+" identidades · "+
+          count(counts.proposals)+" propuestas · "+count(counts.pending)+" por identificar · "+
+          count(counts.drafts)+" locales · "+count(counts.dossiers)+" expedientes"),
+        data.rows.length?rowTable(data.rows):empty("No hay fichas con esos filtros."),
+        studioPager(data,page=>refresh(page,true)),
+        options?.rows.length&&h("section",{class:"unified-section"},h("h2",{},"Configuraciones publicadas y derivadas"),
+          rowTable(options.rows),studioPager(options,page=>refresh(page,true))),
+      ].filter(Boolean));
     } catch(error) {
       if(ticket===serial)output.replaceChildren(notice(error.message));
     } finally { if(ticket===serial)output.setAttribute("aria-busy","false"); }
   }
-  query.addEventListener("input",()=>{clearTimeout(timer);timer=setTimeout(()=>refresh(1),180);});
-  for(const field of [source,sort,perPage,level,state,variants])field.addEventListener("change",()=>{
-    remember("library-page-size",Number(perPage.value));refresh(1);
+  query.addEventListener("input",()=>{clearTimeout(timer);timer=setTimeout(()=>refresh(1,true),180);});
+  for(const field of [source,sort,perPage,level,state,variants,editorial])field.addEventListener("change",()=>{
+    remember("library-page-size",Number(perPage.value));refresh(1,true);
   });
   const title=category?cat(category):params.get("view")==="drafts"?"Homebrew":"Biblioteca";
   const create=category ? link("ficha",entityNames[category]||"Nueva ficha",{category,mode:"edit"},"primary button") :
@@ -168,7 +198,7 @@ async function studioLibrary(container,params) {
   container.append(heading(title,null,[create]),tabsHost,context,
     h("div",{class:"library-controls"},visibleFilters,contextualFilters),output);
   drawTabs();
-  await refresh();
+  await refresh(Number(params.get("page")||1));
   if(ui.focusSearch){query.focus();ui.focusSearch=false;}
 }
 
@@ -460,7 +490,7 @@ function relationEditor(category,reference,onQueue) {
   return section;
 }
 
-function typedForm(initial,category,reference,onSave,onImpact=null) {
+function typedForm(initial,category,reference,onSave,onImpact=null,section=null,returnLink=null) {
   const fields={...initial.fields};
   const data=structuredClone(fields.studio_profile||{});
   const queue=[];
@@ -474,7 +504,7 @@ function typedForm(initial,category,reference,onSave,onImpact=null) {
   const tabs=new Map();
   const getters=[];
   function tab(key,title){
-    const body=h("section",{class:"editor-tab",role:"tabpanel","aria-label":title});
+    const body=h("section",{class:"editor-tab",role:"tabpanel",id:"edit-panel-"+key,"aria-label":title,"aria-labelledby":"edit-tab-"+key});
     tabs.set(key,{title,body});
     return body;
   }
@@ -685,7 +715,8 @@ function typedForm(initial,category,reference,onSave,onImpact=null) {
   if(["class","subclass","progression"].includes(category)){
     if(category==="class"){
       amount(details,data,"hit_die","Caras del dado de golpe",2,10000);
-      text(details,data,"starting_gear","Equipo inicial");
+      const equipment=grid(tab("gear","Equipo inicial"));
+      textarea(equipment,data,"starting_gear","Equipo inicial");
       selection(details,data,"casting_profile","Perfil de lanzamiento",{none:"Sin magia",known:"Conjuros conocidos",
         prepared:"Conjuros preparados",pact:"Magia de pacto",custom:"Regla especial"});
     }
@@ -744,11 +775,18 @@ function typedForm(initial,category,reference,onSave,onImpact=null) {
   const nav=h("div",{class:"sheet-tabs"});
   function switchTab(key) {
     for(const [k,item] of tabs)item.body.hidden=k!==key;
-    for(const el of nav.querySelectorAll("button"))el.setAttribute("aria-selected",String(el.dataset.tab===key));
+    for(const el of nav.querySelectorAll("button")){
+      const active=el.dataset.tab===key;
+      el.setAttribute("aria-selected",String(active));
+      el.tabIndex=active?0:-1;
+    }
   }
-  nav.append(h("div",{class:"tabs",role:"tablist","aria-label":"Campos de la ficha"},[...tabs].map(([key,{title}])=>
-    h("button",{type:"button",role:"tab","data-tab":key,onclick:()=>switchTab(key)},title))));
-  switchTab("general");
+  const menu=h("div",{class:"tabs",role:"tablist","aria-label":"Campos de la ficha"},[...tabs].map(([key,{title}])=>
+    h("button",{type:"button",role:"tab",id:"edit-tab-"+key,"aria-controls":"edit-panel-"+key,
+      "data-tab":key,onclick:()=>switchTab(key)},title)));
+  keyboardTabs(menu,switchTab);
+  nav.append(menu);
+  switchTab(tabs.has(section)?section:section?"description":"general");
   const submit=h("button",{type:"submit",class:"primary"},"Guardar borrador");
   function formValues(){
     for(const apply of getters)apply();
@@ -780,7 +818,7 @@ function typedForm(initial,category,reference,onSave,onImpact=null) {
     }),act("Cancelar",async()=>{
       if(ui.dirty&&!await confirmChange("Descartar los cambios","Se recuperará la última versión guardada."))return;
       ui.dirty=false;
-      location.hash=reference?href("ficha",{ref:reference}):href("fichas",{category,view:"drafts"});
+      location.hash=returnLink||href("fichas",{category,view:"drafts"});
     }),dirty));
   return form;
 }
@@ -789,97 +827,6 @@ const signed=value=>value>=0?"+"+value:String(value);
 
 function sourceParameters(source,extra={}) {
   return {id:source.id,revision:source.revision_id,...extra};
-}
-
-function sheetFacts(category,fields,p) {
-  const quantity=(value,units=vocab("units"))=>measureText(value,units);
-  const terms=p.hit_dice?.length?termsText(p.hit_dice):null;
-  const byCategory={
-    weapon:[["Categoría",weaponChoices[p.weapon_category]],["Tipo de arma",weaponKinds[p.weapon_kind]],
-      ["Daño",damageSummary(p.effects)],["Propiedades",p.properties?.map(key=>vocab("properties")[key]).join(", ")],
-      ["Alcance normal",quantity(p.range_normal)],["Alcance máximo",quantity(p.range_max)]],
-    armor:[["Categoría",armorChoices[p.armor_category]],["CA base",p.base_ac],
-      ["Destreza",p.dexterity==="limited"?"Hasta "+signed(p.dexterity_limit??0):({none:"Sin modificador",full:"Completa"})[p.dexterity]],
-      ["Fuerza requerida",p.strength],["Desventaja en Sigilo",triText(p.stealth_disadvantage)]],
-    shield:[["Bonificador de CA",p.ac_bonus===undefined?null:signed(p.ac_bonus)]],
-    spell:[["Nivel",fields.level===0?"Truco":fields.level],["Escuela",vocab("schools")[p.school]||fields.school],
-      ["Lanzamiento",p.casting_time||fields.casting_time],["Alcance",quantity(p.range_normal)||p.range_text||fields.range],
-      ["Duración",quantity(p.duration)||p.duration_text||fields.duration],["Concentración",triText(p.concentration??fields.concentration)],
-      ["Ritual",triText(p.ritual??fields.ritual)],["Daño",damageSummary(p.effects)]],
-    creature:[["Tamaño",ruleChoices("size")[p.size]||fields.size],["Tipo",ruleChoices("creature_type")[p.creature_type]||fields.type],
-      ["Alineamiento",ruleChoices("alignment")[p.alignment]||fields.alignment],
-      ["Desafío",p.challenge??fields.challenge_rating],["Experiencia",p.xp??fields.xp],
-      ["CA",p.armor_class??fields.armor_class],["Puntos de golpe",p.hit_points??fields.hit_points],
-      ["Dados de golpe",terms],["Movimiento",p.speed_text||fields.speed_text],["Competencia",p.proficiency??fields.proficiency_bonus]],
-    class:[["Dado de golpe",p.hit_die?"d"+p.hit_die:fields.hit_dice],["Equipo inicial",p.starting_gear]],
-    subclass:[["Nivel de acceso",fields.level]],magic_item:[["Rareza",fields.rarity],["Cargas",fields.charges]],
-  };
-  return [...(byCategory[category]||[]),["Precio",quantity(p.cost,vocab("currencies"))],["Peso",quantity(p.weight)]]
-    .filter(([,value])=>["number","string"].includes(typeof value)&&value!=="");
-}
-
-function sheetReading(result,reference) {
-  const {category,data,draft,provenance}=result;
-  const fields=data.fields,p=fields.studio_profile||{};
-  const facts=sheetFacts(category,fields,p);
-  const abilityRows=Object.entries(vocab("abilities")).flatMap(([key,title])=>{
-    const value=p.abilities?.[key]||fields["abilities."+key];
-    return value?.score==null?[]:[[title,value]];
-  });
-  const descriptions=p.work_description?[p.work_description]:Array.isArray(fields.paragraphs)?
-    fields.paragraphs.filter(p=>typeof p==="string"):typeof fields.description==="string"?[fields.description]:[];
-  const issues=result.findings||[];
-  const documentLinks=(result.documents||[]).map(row=>h("li",{},sheetLink("candidate:"+ui.revision+"/"+row.id,
-    book(row.source_id)+" · p. "+(row.printed||row.physical)),smaller(label(row.resolution))));
-  const crate=h("div",{class:"sheet-reading"});
-  const details=h("div",{class:"stack"});
-  if(issues.length)details.append(h("div",{class:"notice warning"},h("strong",{},"Requiere revisión"),
-    h("ul",{},issues.map(message=>h("li",{},message)))));
-  if(result.stale_translations?.length)details.append(notice("La descripción original ha cambiado. Revisa las traducciones vinculadas."));
-  if(provenance?.id && result.normalizations?.length)details.append(h("p",{class:"notice"},
-    result.normalizations.every(x=>x.confidence==="page_checked")?"Valores cotejados con la página. ":
-      "La ficha muestra propuestas de lectura. ",
-    link("expediente","Consultar los valores extraídos",sourceParameters(provenance))));
-  if(facts.length)details.append(h("dl",{class:"sheet-facts"},facts.map(([title,value])=>
-    h("div",{},h("dt",{},title),h("dd",{},value)))));
-  if(abilityRows.length)details.append(h("div",{class:"stat-strip"},abilityRows.map(([name,value])=>
-    h("div",{},h("small",{},name),h("strong",{},value.score),
-      h("span",{class:value.modifier!==Math.floor((value.score-10)/2)?"warning":""},
-        Number.isFinite(value.modifier)?"("+signed(value.modifier)+")":"")))));
-  if(descriptions.length)details.append(h("section",{class:"sheet-prose"},h("h2",{},"Descripción"),descriptions.map(text=>h("p",{},text))));
-  for(const [key,title,legacy] of [["traits","Rasgos",fields.special_abilities],["actions","Acciones",fields.actions],
-    ["reactions","Reacciones",fields.reactions],["legendary_actions","Acciones legendarias",fields.legendary_actions]]){
-    const rows=p[key]||legacy;
-    if(Array.isArray(rows)&&rows.some(row=>row?.name||row?.text))details.append(h("section",{class:"sheet-prose"},h("h2",{},title),
-      ...rows.filter(row=>row?.name||row?.text).map(row=>h("div",{},h("h3",{},row.name),h("p",{},row.text)))));
-  }
-  if(p.progression?.length)details.append(h("section",{},h("h2",{},"Progresión"),
-    table(["Nivel","Competencia","Rasgos","Recursos","Trucos","Conjuros"],
-      p.progression.map(row=>[row.level,row.proficiency,row.features,row.resources,row.cantrips,row.spells]))));
-  if(Array.isArray(fields.rows)&&Array.isArray(fields.column_keys)&&fields.column_keys.length)
-    details.append(table(fields.column_keys,fields.rows.map(row=>row.map(cell=>
-      typeof cell==="object"?null:cell)),"Tabla de la ficha"));
-  if(!details.childElementCount)details.append(empty("La ficha aún no tiene datos estructurados de consulta."));
-  const related=h("div",{class:"panel-body stack"});
-  if(provenance?.source_id)related.append(h("p",{},book(provenance.source_id),provenance.printed?" · p. "+provenance.printed:""));
-  if(provenance?.id)related.append(h("div",{class:"actions"},
-    link("cotejo","Cotejar ficha",sourceParameters(provenance),"button"),
-    link("expediente","Expediente avanzado",sourceParameters(provenance),"button")));
-  if(documentLinks.length)related.append(h("details",{},h("summary",{},"Expedientes vinculados"),h("ul",{},documentLinks)));
-  if(draft?.source_ref)related.append(h("p",{},sheetLink(draft.source_ref,"Abrir la ficha de origen")));
-  const linksHost=h("div",{class:"stack"});
-  request("/api/links",{ref:reference}).then(result=>{
-    const privateLinks=result.drafts.filter(row=>row.active).map(row=>h("li",{},sheetLink(
-      row.source===reference?row.target:row.source,row.other),smaller(ui.info.links[row.kind]?.[0]||"Vínculo")));
-    const publishedLinks=(result.canonical?.rows||[]).map(row=>h("li",{},sheetLink("canonical:"+
-      (row.source===reference.slice(10)?row.target:row.source),row.other)));
-    if(privateLinks.length||publishedLinks.length)linksHost.replaceChildren(h("ul",{},privateLinks,publishedLinks));
-    else linksHost.replaceChildren(h("p",{class:"meta"},"Sin vínculos registrados."));
-  }).catch(error=>linksHost.replaceChildren(notice(error.message)));
-  const side=h("aside",{class:"stack"},panel("Procedencia",null,related),panel("Relaciones",null,
-    h("div",{class:"panel-body"},linksHost,link("relaciones","Consulta avanzada",{ref:reference},"text-button"))));
-  crate.append(details,side);
-  return crate;
 }
 
 function lifecycle(result,reference) {
@@ -928,6 +875,7 @@ async function studioSheet(container,params) {
   const reference=params.get("ref");
   const mode=params.get("mode")||"read";
   const edition=params.get("edition");
+  const tab=params.get("tab");
   if(!reference&&!params.get("category")){
     const category=select("category",opt("Seleccionar categoría",ui.info.categories),"",{required:true});
     container.append(heading("Nueva ficha","Selecciona el tipo de contenido que vas a preparar."),
@@ -936,7 +884,8 @@ async function studioSheet(container,params) {
       }},fieldLabel("Categoría",category),h("div",{class:"actions"},h("button",{type:"submit",class:"primary"},"Abrir formulario"))));
     return;
   }
-  const loaded=reference?await request("/api/studio/sheet",{revision:ui.revision,ref:reference,edition,version:params.get("version")}):
+  const loaded=reference?await request("/api/studio/sheet",{revision:ui.revision,ref:reference,edition,
+    version:params.get("version"),display:mode==="read"?"compact":undefined}):
     {category:params.get("category"),data:{name_es:"",name_en:"",fields:{}}};
   const {category,data,draft,provenance}=loaded;
   if(!ui.info.categories[category])throw new Error("Selecciona una categoría de la biblioteca.");
@@ -945,15 +894,17 @@ async function studioSheet(container,params) {
   const sourceRef=loaded.configuration?loaded.base_ref:reference;
   if(reference&&mode==="edit"&&!draft){
     const existing=loaded.drafts?.find(item=>item.scope==="proposal"&&(item.edition||null)===edition);
-    if(existing){history.replaceState(null,"",href("ficha",{ref:"draft:"+existing.id,mode:"edit"}));return render();}
+    if(existing){history.replaceState(null,"",href("ficha",{ref:"draft:"+existing.id,mode:"edit",tab}));return render();}
   }
-  const lookup=link("fichas",cat(category),{category,view:draft?"drafts":undefined},"text-button");
+  const lookup=h("a",{class:"text-button",href:libraryOrigins.get(category)||
+    href("fichas",{category,view:draft?"drafts":undefined})},cat(category));
   const title=data.name_es||data.name_en||entityNames[category]||"Nueva ficha";
   const subtitle=[cat(category),draft?label(draft.scope):sourceRef?label(provenance?.status||"documented"):"Homebrew"].join(" · ");
   const buttons=[];
+  if(reference&&editing)buttons.push(sheetLink(reference,"Volver a la ficha",{edition,tab},"button"));
+  const editable=reference&&!loaded.configuration&&!loaded.historical_version&&(!draft||["draft","hidden"].includes(draft.state));
   if(reference&&!editing){
-    if(!loaded.configuration&&!loaded.historical_version&&(!draft||["draft","hidden"].includes(draft.state)))
-      buttons.push(sheetLink(reference,"Editar",{mode:"edit",edition},"primary button"));
+    if(editable)buttons.push(sheetLink(reference,"Editar",{mode:"edit",edition,tab},"primary button"));
     if(!loaded.configuration)buttons.push(sheetLink(reference,"Duplicar",{mode:"duplicate",edition},"button"));
     if(!loaded.historical_version)buttons.push(sheetLink(reference,"Crear variante",{mode:"variant",edition},"button"));
   }
@@ -973,31 +924,29 @@ async function studioSheet(container,params) {
       });
       notify(saved.findings.length?"Borrador guardado. Hay campos por revisar.":"Borrador guardado.");
       ui.dirty=false;
-      const destination=href("ficha",{ref:"draft:"+saved.draft.id});
+      const destination=href("ficha",{ref:"draft:"+saved.draft.id,tab});
       if(location.hash===destination)await render();else location.hash=destination;
     },reference&&!loaded.configuration?values=>request("/api/studio/impact",{},{
       ref:sourceRef,data:values,edition,revision:ui.revision,
-    }):null));
+    }):null,editModule[tab],reference?href("ficha",{ref:reference,edition,tab}):null));
     return;
   }
   if(data.name_en&&data.name_en!==title)container.append(h("p",{class:"sheet-subtitle"},data.name_en));
-  if(loaded.unified)container.append(unifiedSheet(loaded,reference,params.get("compare")));
-  else if(loaded.configuration)container.append(variantComparison(loaded));
-  else container.append(sheetReading(loaded,reference));
-  if(loaded.changes&&draft){
-    container.append(variantComparison(loaded,!loaded.historical_version&&["draft","hidden"].includes(draft.state)?async(field)=>{
+  if(loaded.configuration){container.append(variantComparison(loaded));return;}
+  function compareVariant(){
+    if(!loaded.changes||!draft)return null;
+    const comparison=variantComparison(loaded,editable?async(field)=>{
       await request("/api/studio/sheet",{},{id:draft.id,version:draft.version,data,revision:ui.revision,inherit_field:field});
       await render();
-    }:null));
-    if(!loaded.historical_version&&["draft","hidden"].includes(draft.state))
-      container.append(act("Volver a heredar los campos de la base",async()=>{
+    }:null);
+    if(editable)comparison.append(h("div",{class:"panel-body"},act("Volver a heredar los campos de la base",async()=>{
         if(!await confirmChange("Restaurar herencia","Se guardará una nueva versión con los campos que aporta la base."))return;
         await request("/api/studio/sheet",{},{id:draft.id,version:draft.version,data,revision:ui.revision,restore_inheritance:true});
         await render();
-      }));
+      })));
+    return comparison;
   }
-  if(loaded.historical_version)container.append(sheetLink(reference,"Abrir versión de trabajo",{},"button"));
-  else if(draft)container.append(lifecycle(loaded,reference));
+  container.append(sheetWorkbench(loaded,reference,params,{edit:editable,variant:compareVariant}));
 }
 
 const reviewTitles={correct:"Confirmar lectura",confirmed_extraction:"Confirmar extracción correcta",

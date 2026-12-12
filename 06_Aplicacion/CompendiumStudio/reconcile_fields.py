@@ -121,6 +121,15 @@ def damage_effect(roll, damage_type, mode="base"):
     return effect
 
 
+def table_measure(value, units):
+    if not isinstance(value,str):
+        return None
+    parts = re.fullmatch(r"\s*(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s+([a-z]+)\.?\s*",value)
+    if parts:
+        return measure(parts[1].replace(",",""),units.get(parts[2]))
+    return None
+
+
 def adapt_gear(data, source, category):
     native_weapon = data.get("weapon")
     native_armor = data.get("armor")
@@ -137,6 +146,13 @@ def adapt_gear(data, source, category):
         result["weight"] = measure(weight,"lb")
     if data.get("weight_unit") in ("kg","lb"):
         result["weight"] = measure(weight,data["weight_unit"])
+    if source=="5thsrd" and isinstance(table := data.get("table_fields"),dict):
+        for column,field,units in (
+            ("Cost","cost",COINS),("Weight","weight",{"lb":"lb"}),
+            ("Speed","speed",{"ft":"ft","mph":"mph"}),("Carrying Capacity","capacity",{"lb":"lb"}),
+        ):
+            if not result.get(field) and (value := table_measure(table.get(column),units)):
+                result[field] = value
     if category=="weapon":
         kind = folded(data.get("weapon_range"))
         tier = folded(data.get("weapon_category"))
@@ -298,7 +314,7 @@ def adapt_playable(data, category):
         "proficiencies":names(data.get("proficiencies") or data.get("starting_proficiencies")),
         "proficiency_choices":data.get("proficiency_choices"),
         "saving_throws":names(data.get("saving_throws")),
-        "starting_equipment":data.get("starting_equipment") or data.get("equipment"),
+        "starting_equipment":data.get("starting_equipment") or data.get("equipment") or data.get("equip"),
         "equipment_choices":data.get("starting_equipment_options"),
         "multiclass":data.get("multi_classing"),"primary_abilities":names(data.get("primary_abilities")),
         "caster":data.get("caster_type"),
@@ -316,6 +332,7 @@ def adapt_playable(data, category):
         "requirements":data.get("prerequisites") or data.get("prerequisite"),
         "features":data.get("features") or data.get("feature") or data.get("feature_headings"),
         "benefits":data.get("benefits"),"personality":data.get("personality_traits"),
+        "variant_names":data.get("variant_names"),"variant_features":data.get("variant_features"),
         "ideals":data.get("ideals"),"bonds":data.get("bonds"),"flaws":data.get("flaws"),
     }
 
@@ -336,10 +353,10 @@ def project(category, data, source, language, kind):
         fields["description_"+language] = description
     if category in GEAR:
         fields.update(adapt_gear(data,source,category))
-        fields["speed"] = data.get("speed")
-        fields["capacity"] = data.get("capacity")
+        for key in ("speed","capacity","crew","passengers","cargo_capacity","application"):
+            if data.get(key) is not None:
+                fields[key] = data[key]
         fields["gear_category"] = label(data.get("gear_category") or data.get("vehicle_category") or data.get("tool_category"))
-        fields["application"] = data.get("application")
     elif category=="spell":
         fields.update(adapt_spell(data))
     elif category in CREATURE:
@@ -352,6 +369,16 @@ def project(category, data, source, language, kind):
                     "proficiency_bonus","effect","spellcasting","unit","condition","table_rows"):
             if key in data:
                 fields[key] = data[key]
+        if category=="progression":
+            owner = data.get("subclass") or data.get("class")
+            if isinstance(owner,dict) and owner.get("index"):
+                fields["parent"] = owner
+            if (bonus := bounded_integer(data.get("prof_bonus"),2,6)) is not None:
+                fields["proficiency_bonus"] = bonus
+            if isinstance(data.get("features"),list):
+                fields["features"] = data["features"]
+            if isinstance(data.get("class_specific"),dict):
+                fields["resources"] = data["class_specific"]
     if description_method=="local_excerpt" and language in ("es","en"):
         fields["_excerpt"] = "description_"+language
     return {key:value for key,value in fields.items() if value not in (None,"",[],{})}

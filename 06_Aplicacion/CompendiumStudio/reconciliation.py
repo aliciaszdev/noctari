@@ -359,7 +359,7 @@ class Reconciliation:
     def __init__(self,catalog):
         self.catalog = catalog
 
-    def profiles(self, revision, identities, with_relations=True, edition=None):
+    def profiles(self, revision, identities, with_relations=True, edition=None, include_spell_access=True):
         if not identities:
             return {}
         identities = [dict(row) for row in identities]
@@ -371,15 +371,15 @@ class Reconciliation:
             candidates = documentary_records(db,ids,revision)
             steps = progression(db,ids)
             printed = documentary_progressions(db,revision) if any(steps.values()) else {}
-            edges = for_entities(db,set(ids)) if with_relations else {}
+            edges = for_entities(db,set(ids),include_spell_access=include_spell_access) if with_relations else {}
             return {row["id"]:assemble(db,revision,row,records[row["id"]],candidates[row["id"]],steps[row["id"]],
                                        edges.get(row["id"],[]),letters[row["id"]],edition,
                                        printed.get(name_key(row["name_es"] or row["name_en"]).replace(" ",""),()))
                     for row in identities}
 
-    def sheet(self, revision, identifier, edition=None):
+    def sheet(self, revision, identifier, edition=None, include_spell_access=True):
         with self.catalog.connection() as db:
             identity = db.execute("SELECT * FROM canonical_entity WHERE id=?",(identifier,)).fetchone()
             if not identity:
                 raise Missing("No existe la identidad solicitada.")
-        return self.profiles(revision,[identity],edition=edition)[identifier]
+        return self.profiles(revision,[identity],edition=edition,include_spell_access=include_spell_access)[identifier]

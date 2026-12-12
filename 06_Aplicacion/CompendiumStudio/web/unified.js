@@ -26,6 +26,10 @@ const unifiedLabels={
   name_es:"Nombre en español",name_en:"Nombre en inglés",cast:"Lanzamiento",damage_scaling:"Escalado de daño",
   healing_scaling:"Escalado de curación",features_or_text:"Descripción o rasgos",proficiency_bonus:"Competencia",
   gear_category:"Categoría de equipo",application:"Aplicación",table_rows:"Filas de tabla",
+  tools:"Herramientas",spellcasting:"Lanzamiento de conjuros",resources:"Recursos",alignment:"Alineamiento",
+  capacity:"Capacidad de carga",cargo_capacity:"Carga",crew:"Tripulación",passengers:"Pasajeros",
+  charges:"Cargas",prerequisites:"Prerrequisitos",proficiency:"Competencia",speed_text:"Velocidad",
+  language_choices:"Elecciones de idioma",feature_specific:"Detalles del rasgo",
   personality:"Rasgos de personalidad",ideals:"Ideales",bonds:"Vínculos",flaws:"Defectos",
 };
 const relationNames={
@@ -33,6 +37,7 @@ const relationNames={
   saving_throw:"Tiradas de salvación",equipment:"Equipo",subclass:"Subclases",class:"Clase",
   class_feature:"Rasgos de clase",racial_trait:"Rasgos raciales",racial_option:"Opciones raciales",subrace:"Subrazas",
   spell_access:"Acceso a conjuros",requires:"Requisitos",language:"Idiomas",other:"Otras referencias",
+  variant:"Variantes",progression:"Progresiones",school:"Escuelas de magia",damage_type:"Tipos de daño",
 };
 const resourceNames={
   action_surges:"Acción súbita",arcane_recovery_levels:"Recuperación arcana",aura_range:"Alcance del aura",
@@ -102,7 +107,8 @@ function displayRule(value,key="") {
     desc:"Descripción",choose:"Elecciones",type:"Tipo",prerequisites:"Prerrequisitos",minimum_score:"Mínimo",
     ability_score:"Característica",proficiencies:"Competencias",dc_type:"Característica de salvación",
     dc_success:"Con éxito",success_type:"Con éxito",size:"Dimensión",value:"Valor",skill:"Habilidad",
-    proficiency:"Competencia",from:"Opciones",options:"Opciones",item:"Opción",of:"Opción",count:"Cantidad"};
+    proficiency:"Competencia",from:"Opciones",options:"Opciones",item:"Opción",of:"Opción",count:"Cantidad",
+    score:"Puntuación",modifier:"Modificador",...vocab("abilities"),...resourceNames};
   const entries=Object.entries(value).filter(([field])=>known[field]||unifiedLabels[field]||/^\d+$/.test(field));
   return entries.length?h("dl",{class:"rule-details"},entries.map(([field,body])=>h("div",{},h("dt",{},
     known[field]||unifiedLabels[field]||"Nivel "+field),h("dd",{},displayRule(body,field))))):"Detalle disponible en la fuente";
@@ -117,7 +123,7 @@ function sourceLink(mark,title) {
     return link("fuente",title,{revision:mark.revision,source:mark.source_id,physical:mark.page,
       printed:mark.printed,bbox:box?.join(",")},"text-button");
   }
-  if(mark.version_id)return h("span",{},title,h("small",{class:"meta"}," · registro "+mark.version_id));
+  if(mark.version_id)return h("span",{},title);
   return h("span",{},title);
 }
 
@@ -143,10 +149,10 @@ function fieldGroup(fields,title,keys) {
   if(!rows.length)return null;
   return h("section",{class:"unified-section"},h("h2",{},title),h("dl",{class:"unified-facts"},
     rows.map(key=>h("div",{},h("dt",{},unifiedLabels[key]||key),h("dd",{},displayRule(fields[key].value,key)),
-      provenanceDetails(fields[key])))));
+      fields[key].sources.length?provenanceDetails(fields[key]):null))));
 }
 
-function unifiedProgression(item,relations,category) {
+function unifiedProgression(item,relations,category,related=sheetLink,resourcesOnly=false) {
   const rows=item.value, featureNames=new Map(relations.filter(row=>row.kind==="class_feature")
     .map(row=>[row.other,row.name]));
   const counters=Object.keys(resourceNames).filter(key=>rows.some(row=>Object.hasOwn(row.resources_detail,key)));
@@ -154,18 +160,18 @@ function unifiedProgression(item,relations,category) {
   const hasSpells=rows.some(row=>row.spells!==null);
   const hasSlots=rows.some(row=>row.slots.length);
   const levelMap=new Map(rows.map(row=>[row.level,row]));
-  const headings=["Nivel","Competencia","Rasgos y mejoras",...(hasCantrips?["Trucos"]:[]),
+  const headings=["Nivel",...(!resourcesOnly?["Competencia","Rasgos y mejoras"]:[]),...(hasCantrips?["Trucos"]:[]),
     ...(hasSpells?["Conjuros conocidos"]:[]),...(hasSlots?["Espacios por grado"]:[]),...counters.map(key=>resourceNames[key]),"Fuentes"];
   const levels=category==="class"?Array.from({length:20},(_,i)=>i+1):rows.map(row=>row.level);
   const availability={unknown:"Pendiente de cotejo",absent:"Sin registro",inherited:"Según el nivel del personaje",
     not_applicable:"No aplica",conflict:"Valores en conflicto"};
   const body=levels.map(level=>{
     const row=levelMap.get(level);
-    if(!row)return [level,"Sin registro",...headings.slice(2).map(()=>null)];
+    if(!row)return [level,...headings.slice(1).map((_,i)=>i===0?"Sin registro":null)];
     const names=(row.feature_entries||[]).map(feature=>{
       if(typeof feature==="string")return feature;
       const id="class_feature:"+feature.index;
-      return featureNames.has(id)?sheetLink("canonical:"+id,featureNames.get(id)||feature.name):feature.name;
+      return featureNames.has(id)?related("canonical:"+id,featureNames.get(id)||feature.name):feature.name;
     });
     const modifiers=counters.map(key=>row.resources_detail[key]===undefined?null:displayRule(row.resources_detail[key],key));
     const features=row.printed_features?h("div",{},row.printed_features,
@@ -178,15 +184,16 @@ function unifiedProgression(item,relations,category) {
       (row.slots.length?"Sin espacios":"Sin registro"),
       h("details",{},h("summary",{},"Por grado"),bodyList(Object.entries(row.slot_states||{}).map(([tier,state])=>
         tier+"º · "+(state==="observed"?byTier.get(Number(tier)):availability[state]))))):null;
-    return [level,proficiency,features,
+    return [level,...(!resourcesOnly?[proficiency,features]:[]),
       ...(hasCantrips?[row.cantrips]:[]),...(hasSpells?[row.spells]:[]),
       ...(hasSlots?[slots]:[]),
       ...modifiers,h("details",{},h("summary",{},"Origen"),bodyList(sourcesFor(row.sources)))];
   });
-  return h("section",{class:"unified-section"},h("h2",{},"Progresión"),table(headings,body,"Progresión por nivel"),provenanceDetails(item));
+  const title=resourcesOnly?"Recursos por nivel":"Progresión por nivel";
+  return h("section",{class:"unified-section"},h("h2",{},title),table(headings,body,title),provenanceDetails(item));
 }
 
-function unifiedLinks(profile) {
+function unifiedLinks(profile,related=sheetLink) {
   const byKind=new Map();
   for(const row of profile.relations){
     if(!row.name||!relationNames[row.kind])continue;
@@ -195,7 +202,8 @@ function unifiedLinks(profile) {
     byKind.get(kind).push(row);
   }
   const priority=["proficiency","saving_throw","class","class_feature","subclass","racial_trait","racial_option",
-    "subrace","equipment","equipment_category","property","spell_access","requires","language","other"];
+    "subrace","equipment","equipment_category","property","spell_access","requires","language","variant","progression",
+    "school","damage_type","other"];
   return priority.filter(key=>byKind.has(key)).map(key=>{
     const rows=byKind.get(key);
     const display=rows.map(row=>{
@@ -206,7 +214,7 @@ function unifiedLinks(profile) {
       const key=row.other.split(":").at(-1);
       const translated=row.kind==="equipment_category"?equipmentCategories[key]:
         row.kind==="property"?vocab("properties")[key.replaceAll("-","_")]:null;
-      return h("li",{},h("div",{class:"relationship-label"},sheetLink("canonical:"+row.other,translated||row.name),
+      return h("li",{},h("div",{class:"relationship-label"},related("canonical:"+row.other,translated||row.name),
         note?h("small",{class:"meta"},note):null),h("details",{},h("summary",{},"Fuentes"),bodyList(sourcesFor(row.sources))));
     });
     const list=h("ul",{class:"unified-relations"},display);
@@ -223,83 +231,6 @@ function variantList(result) {
     h("li",{},sheetLink("draft:"+row.id,row.name),smaller(label(row.scope))));
   return variants.length||personal.length?panel("Variantes y trabajo local",null,h("div",{class:"panel-body"},
     variants.length?h("ul",{class:"unified-list"},variants):null,personal.length?h("ul",{class:"unified-list"},personal):null)):null;
-}
-
-function unifiedSheet(result,reference,compare=null) {
-  const p=result.unified,f=p.fields;
-  const selected=p.edition;
-  const completion=p.completion;
-  const fieldsByTopic=[
-    ["Estadísticas",["hit_die","starting_hp","later_hp","level","size","creature_type","speed","armor_class","hit_points","hit_dice",
-      "abilities","challenge","xp","senses","languages","skills","resistances","immunities","vulnerabilities","conditions"]],
-    ["Competencias y preparación",["armor_training","weapon_training","tool_training","skill_training","saving_throw_training",
-      "proficiencies","proficiency_choices","saving_throws","starting_equipment","equipment_choices","multiclass","ability_bonuses","caster"]],
-    ["Propiedades y condiciones de uso",["weapon_category","weapon_kind","armor_category","base_ac","ac_bonus","dexterity",
-      "dexterity_limit","strength","stealth_disadvantage","effects","properties","range_normal","range_max","cost","weight",
-      "gear_category","attunement","attunement_detail","rarity","application"]],
-    ["Lanzamiento",["school","casting_time","range","components","material_text","duration","concentration",
-      "ritual","area_shape","area_size","target_count","spell_saves","higher_levels","damage_scaling","healing_scaling"]],
-    ["Rasgos y capacidades",["traits","features","benefits","requirements","actions","bonus_actions","reactions",
-      "legendary_actions","lair","regional_effects","personality","ideals","bonds","flaws"]],
-  ];
-  const narrative=f.description_es||f.description_en;
-  const sameTitle=selected?editionName(selected):"Edición disponible";
-  const sourceRows=p.sources.map(mark=>[sourceLink(mark.source_id in ui.info.books&&mark.page
-    ?{...mark,revision:mark.revision||ui.revision}:mark,sourceName(mark)),mark.printed||mark.page,mark.version_id,
-    mark.candidate_id?"Expediente documental":mark.active===false?"Versión histórica":label(mark.kind)]);
-  const privateLinks=h("div",{hidden:true});
-  request("/api/links",{ref:reference}).then(data=>{
-    const active=data.drafts.filter(row=>row.active);
-    if(!active.length)return;
-    privateLinks.hidden=false;
-    privateLinks.replaceChildren(panel("Relaciones de trabajo",null,h("div",{class:"panel-body"},bodyList(active.map(row=>
-      sheetLink(row.source===reference?row.target:row.source,row.other))))));
-  }).catch(error=>{privateLinks.hidden=false;privateLinks.replaceChildren(notice(error.message));});
-  const side=h("aside",{class:"stack"},privateLinks,
-    panel("Completitud",null,h("div",{class:"panel-body stack"},h("p",{},readingStates[completion.state]),
-      completion.missing.length?h("div",{},h("strong",{},"Campos pendientes"),
-        bodyList(completion.missing.map(key=>unifiedLabels[key]||key))):null,
-      Object.values(f).some(item=>item.status==="blocked")?notice("Hay valores bloqueados en la revisión documental."):null)),
-    p.versions.length?panel("Versiones reglamentarias",sameTitle,h("div",{class:"panel-body"},
-      bodyList(p.versions.map(row=>h("div",{class:"inline"},
-        sheetLink(reference,editionName(row.id),{edition:row.id},"text-button"),
-        row.id!==selected?sheetLink(reference,"Comparar",{edition:selected,compare:row.id},"button"):null))))):null,
-    variantList(result),
-    panel("Fuentes e historial",null,h("div",{class:"panel-body stack"},
-      h("details",{},h("summary",{},"Registros de origen ("+count(sourceRows.length)+")"),
-        table(["Fuente","Página","Registro","Alcance"],sourceRows)),
-      ...(p.documents||[]).map(row=>link("expediente",sourceName(row)+" · p. "+(row.printed||row.physical),
-        {id:row.id,revision:ui.revision},"text-button")),
-      result.provenance?.id?link("cotejo","Cotejar incidencias",sourceParameters(result.provenance),"button"):null,
-      p.relations_unresolved?h("p",{class:"meta"},count(p.relations_unresolved)+" referencias con contexto pendiente."):null)),
-  );
-  const main=h("div",{class:"stack"},
-    narrative?h("section",{class:"sheet-prose"},h("h2",{},f.description_es?"Descripción":"Descripción · inglés"),
-      narrative.value.map(text=>h("p",{},text)),provenanceDetails(narrative),
-      f.description_es&&f.description_en?h("details",{},h("summary",{},"Ver descripción en inglés"),
-        f.description_en.value.map(text=>h("p",{},text)),provenanceDetails(f.description_en)):null):null,
-    ...fieldsByTopic.map(([title,keys])=>fieldGroup(f,title,keys)),
-    f.trait_text?h("section",{class:"sheet-prose"},h("h2",{},"Atributos de la publicación"),
-      f.trait_text.value.map(text=>h("p",{},text)),provenanceDetails(f.trait_text)):null,
-    f.progression?unifiedProgression(f.progression,p.relations,p.category):null,
-    ...unifiedLinks(p),
-    f.table_rows&&f.table_columns?table(f.table_columns.value,f.table_rows.value.map(row=>row.map(cell=>
-      typeof cell==="object"?null:cell)),"Tabla de la fuente"):null,
-  );
-  if(!main.childElementCount)main.append(empty("Las fuentes enlazadas aportan nombres, localizadores o referencias. Los campos reglamentarios necesitan recuperación o cotejo."));
-  if(compare&&compare!==selected){
-    const box=h("div",{class:"panel"});
-    request("/api/studio/sheet",{revision:ui.revision,ref:reference,edition:compare}).then(result=>{
-      const fields=result.unified.fields;
-      const keys=[...new Set([...Object.keys(f),...Object.keys(fields)])].filter(key=>
-        unifiedLabels[key]&&JSON.stringify(f[key]?.value)!==JSON.stringify(fields[key]?.value));
-      box.replaceChildren(table(["Campo",sameTitle,editionName(compare)],keys.map(key=>[
-        unifiedLabels[key],displayRule(f[key]?.value,key),displayRule(fields[key]?.value,key),
-      ]),"Comparación de ediciones"));
-    }).catch(error=>box.replaceChildren(notice(error.message)));
-    main.prepend(h("section",{class:"unified-section"},h("h2",{},"Comparación entre publicaciones"),box));
-  }
-  return h("div",{class:"sheet-reading"},main,side);
 }
 
 function variantComparison(result,onRestore=null) {

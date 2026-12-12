@@ -22,12 +22,16 @@ def test_flows(browser,url,output):
     browser.wait("document.querySelector('main h1')?.textContent==='Bárbaro' && document.querySelector('main').innerText.includes('d12')")
     assert not browser.evaluate("/falsefalse|nullnull/.test(document.querySelector('main').innerText)")
     browser.capture(output/"01-barbaro.png")
+    browser.click("Progresión",".reading-tabs")
     browser.wait("document.querySelector('[aria-label=\"Progresión por nivel\"] tbody')?.rows.length===20")
     browser.evaluate("document.querySelector('[aria-label=\"Progresión por nivel\"]').scrollIntoView({block:'start'})")
     browser.capture(output/"02-progresion.png")
+    browser.click("Subclases",".reading-tabs")
     browser.wait("[...document.querySelectorAll('main h2')].some(title=>title.textContent==='Subclases')")
+    browser.click("Rasgos",".reading-tabs")
     browser.wait("document.querySelector('main a[href*=\"class_feature%3Arage\"]')!=null")
     browser.evaluate("document.querySelector('main a[href*=\"class_feature%3Arage\"]').click()")
+    browser.click("Abrir ficha completa",".reading-detail")
     browser.wait("document.querySelector('main h1')?.textContent && document.querySelector('main h1').textContent!=='Bárbaro'")
     covered.append("Clase desde el menú → ficha unificada → veinte niveles → rasgo → subclases")
 
@@ -39,6 +43,7 @@ def test_flows(browser,url,output):
     chrome.route(browser,"#fichas?category=race")
     browser.field("Buscar","Changeling")
     browser.click("ReplicanteChangeling")
+    browser.click("Rasgos",".reading-tabs")
     browser.wait("document.querySelector('main h1')?.textContent==='Replicante' && document.querySelector('main').innerText.includes('Cambiaformas')")
     browser.capture(output/"04-replicante.png")
     covered.append("Cambiante/Shifter y Replicante/Changeling → perfiles documentales separados y atributos de su publicación")
@@ -49,12 +54,15 @@ def test_flows(browser,url,output):
         browser.wait("document.querySelectorAll('main table tbody tr').length===1 && document.querySelector('main tbody').innerText.includes('Alabarda')")
     browser.click("AlabardaHalberd")
     browser.wait("document.querySelector('main h1')?.textContent==='Alabarda' && document.querySelector('main').innerText.includes('1d10 cortante')")
+    browser.click("Propiedades",".reading-tabs")
+    browser.wait("[...document.querySelectorAll('main h2')].some(title=>title.textContent==='Propiedades del arma')")
     for section in ("Propiedades del arma","Categorías de equipo"):
         count = browser.evaluate(
             "(() => {const section=[...document.querySelectorAll('main section')].find(x=>x.querySelector(':scope > h2')?.textContent==="
             +repr(section)+");const names=[...(section?.querySelectorAll('li > .relationship-label a')||[])].map(a=>a.textContent);"
             "return names.length===new Set(names).size && names.length>0;})()")
         assert count,section
+    browser.click("Variantes y reglas opcionales",".reading-tabs")
     browser.click("Alabarda +2")
     browser.wait("document.querySelector('main h1')?.textContent==='Alabarda +2' && document.querySelector('main').innerText.includes('Bonificador al ataque')")
     browser.capture(output/"05-variante.png")
@@ -87,11 +95,13 @@ def test_flows(browser,url,output):
     covered.append("Configuraciones independientes de armadura y escudo → modificadores y precio con procedencia")
 
     chrome.route(browser,"#ficha?ref=canonical%3Asubclass%3Afiend")
+    browser.click("Progresión",".reading-tabs")
     browser.wait("document.querySelector('main').innerText.includes('Según el nivel del personaje')")
     browser.capture(output/"08-competencia-heredada.png")
     covered.append("Progresión de subclase → competencia heredada sin puntuación inventada")
 
     chrome.route(browser,"#ficha?ref=canonical%3Aclass%3Aartificer")
+    browser.click("Recursos",".reading-tabs")
     browser.wait("document.querySelector('main h1')?.textContent==='Artífice' && document.querySelector('main').innerText.includes('Objetos imbuidos')")
     browser.click("Editar")
     browser.field("Nombre en español","Artífice de prueba")
@@ -101,6 +111,7 @@ def test_flows(browser,url,output):
     browser.field("Nombre en español","Artífice de prueba revisado")
     browser.click("Guardar borrador")
     browser.wait("document.querySelector('main h1')?.textContent==='Artífice de prueba revisado'")
+    browser.click("Historial",".reading-tabs")
     browser.click("Historial de versiones")
     browser.click("Comparar","main table tbody tr:last-child")
     browser.click("Restaurar esta versión","main table tbody tr:last-child")

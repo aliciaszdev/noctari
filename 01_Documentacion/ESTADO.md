@@ -11,6 +11,8 @@ El catálogo de desarrollo **0.3.0** conserva la reconciliación de 01C.1. La fa
 
 ## Reanudación
 
+**01C.3B.2** se encuentra en la rama `fase/01c3b2`. Studio utiliza la revisión documental `5ba97ce8758d` y el mismo esquema privado 002. Los informes locales y las capturas quedan en `05_Datos/Informes/Privados/01c3b2/`. La revisión técnica y la funcional esperan al propietario. [Guía, pruebas y límites](Auditorias/FASE_01C3B2_STUDIO.md) · [Punto de reanudación](Auditorias/PROGRESO_01C3B2.md)
+
 **01C.3B.1B** está en revisión del propietario. La rama `fase/01c3b1b` recompone perfiles en lectura desde la revisión `5ba97ce8758d`. El editor privado mantiene sus versiones y los expedientes conservan la evidencia. La incorporación activa sigue deshabilitada. [Guía, pruebas y límites](Auditorias/FASE_01C3B1B_COMPENDIO.md) · [Registro de reanudación](Auditorias/PROGRESO_01C3B1B.md)
 
 **01C.3B.1A** se entrega para revisión parcial del propietario en `fase/01c3b1a`. Inicia el editor con `& .\.venv\Scripts\python.exe -X utf8 .\06_Aplicacion\studio.py`. La revisión original es `5ba97ce8758d`. El esquema 002 pertenece al SQLite privado. El compendio conserva sus migraciones 001–006 y el catálogo mecánico 0.2.0. Los escenarios pendientes, la auditoría y los límites de la entrega figuran en la [guía del editor](Auditorias/FASE_01C3B1A_STUDIO.md) y el [registro de reanudación](Auditorias/PROGRESO_01C3B1A.md).
