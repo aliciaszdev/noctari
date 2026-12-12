@@ -275,6 +275,24 @@ dialog .actions { justify-content:flex-end; }
 .guide-list .button { margin-top:8px; }
 .form-feedback:not(:empty) { padding:0 18px 12px; }
 .queued-links button { margin-left:7px; }
+.unified-section { display:grid; gap:10px; min-width:0; }
+.unified-section > summary { cursor:pointer; font-weight:650; }
+.unified-facts { margin:0; display:grid; gap:0; grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));
+  border:1px solid var(--line); background:var(--surface); border-radius:10px; }
+.unified-facts > div { min-width:0; padding:11px 14px; border-bottom:1px solid var(--line); }
+.unified-facts dt,.rule-details dt { font-weight:620; color:var(--muted); font-size:.8rem; }
+.unified-facts dd,.rule-details dd { margin:4px 0; overflow-wrap:anywhere; }
+.field-source { margin-top:5px; font-size:.78rem; color:var(--muted); }
+.field-source summary { cursor:pointer; }
+.rule-details { margin:4px 0; }
+.rule-details > div { margin-block:5px; }
+.unified-list { margin:0; padding-left:1.15rem; }
+.alternative-field { padding-top:5px; margin-top:6px; border-top:1px solid var(--line); }
+.unified-relations { display:grid; grid-template-columns:repeat(auto-fit,minmax(12rem,1fr)); gap:8px;
+  list-style:none; padding:0!important; margin:0; }
+.unified-relations > li { padding:8px 10px; min-width:0; border:1px solid var(--line); border-radius:7px; }
+.unified-relations summary { font-size:.75rem; color:var(--muted); cursor:pointer; }
+.relationship-label { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 8px; overflow-wrap:anywhere; }
 
 @media(max-width:930px) {
   .studio-home,.sheet-reading { grid-template-columns:minmax(0,1fr); }

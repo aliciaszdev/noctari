@@ -205,7 +205,7 @@ class Workspace:
                                             (reference,))]
         return rows+derived+requirements
 
-    def change(self, identifier, payload, transaction=None):
+    def change(self, identifier, payload, transaction=None, resolved_fields=None):
         action = payload.get("action")
         with (nullcontext(transaction) if transaction is not None else self.connection(write=True)) as db:
             draft = self._draft(db,identifier)
@@ -228,7 +228,7 @@ class Workspace:
                 if action=="approve":
                     if draft["scope"]=="proposal":
                         raise Conflict("La aprobación de una corrección oficial requiere un cotejo documental.")
-                    if findings := approval_findings(draft["category"],data["fields"]):
+                    if findings := approval_findings(draft["category"],resolved_fields if resolved_fields is not None else data["fields"]):
                         raise Invalid(" ".join(findings))
                 data["fields"].setdefault("studio_profile",{})["editorial"] = action
             elif action=="restore":

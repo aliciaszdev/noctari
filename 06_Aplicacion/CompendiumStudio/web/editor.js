@@ -52,6 +52,7 @@ function sheetLink(reference,title,extra={},cls="") {
 }
 
 function viewReference(row,view) {
+  if(row.configuration)return row.id;
   return view==="documentary" ? "candidate:"+ui.revision+"/"+row.id :
     view==="drafts" ? "draft:"+row.id : "canonical:"+row.id;
 }
@@ -81,17 +82,20 @@ async function studioLibrary(container,params) {
   const level=select("level",[["","Todos"],...Array.from({length:10},(_,i)=>[String(i),i===0?"Trucos":String(i)])],"");
   const state=select("state",opt("Cualquier estado",{draft:"Borrador",hidden:"Oculto",archived:"Archivado",
     inactive:"Desactivado",discarded:"Descartado"}),"");
+  const variants=select("variants",[["base","Entidades base"],["only","Configuraciones"],["both","Base y configuraciones"]],
+    params.get("variants")||"base");
   const visibleFilters=h("div",{class:"library-filters"},fieldLabel("Buscar",query),
     ...(!category ? [fieldLabel("Categoría",select("category",opt("Todas",ui.info.categories),"",{onchange:event=>{
-      category=event.target.value;refresh(1);
+      category=event.target.value;drawTabs();refresh(1);
     }}))] : []),
     fieldLabel("Orden",sort),fieldLabel("Por página",perPage));
   const contextualFilters=h("div",{class:"library-filters library-context"});
-  const modeNames={canonical:"Compendio",documentary:"En revisión documental",drafts:"Borradores locales"};
+  const modeNames={canonical:"Compendio",drafts:"Borradores locales"};
+  if(view==="documentary")modeNames.documentary="Expedientes documentales";
   const tabs=makeTabs(Object.entries(modeNames),view,key=>{view=key;drawTabs();refresh(1);});
   const tabsHost=h("div",{class:"library-tabs"},tabs);
   const descriptions={
-    canonical:"Identidades del compendio. Abre una ficha para consultar su procedencia y sus ediciones.",
+    canonical:"Consulta el perfil unificado de cada identidad y sus fuentes.",
     documentary:"Fichas extraídas de los manuales. Su lectura y aptitud requieren cotejo.",
     drafts:"Cambios locales, variantes y fichas personales. Puedes retomarlos desde aquí.",
   };
@@ -99,12 +103,13 @@ async function studioLibrary(container,params) {
   function drawTabs() {
     tabsHost.replaceChildren(makeTabs(Object.entries(modeNames),view,key=>{view=key;drawTabs();refresh(1);}));
     context.textContent=descriptions[view];
-    contextualFilters.replaceChildren(
+    contextualFilters.replaceChildren(...[
       view!=="drafts" && fieldLabel("Manual",source),
       ["canonical","documentary"].includes(view) && category==="spell" && fieldLabel("Nivel",level),
       view==="drafts" && fieldLabel("Estado",state),
       view==="drafts" && params.get("view")==="drafts" && h("span",{class:"meta"},"Solo contenido personal"),
-    );
+      view==="canonical" && ["weapon","armor","shield"].includes(category) && fieldLabel("Mostrar",variants),
+    ].filter(Boolean));
     sort.querySelector('[value="updated"]').disabled=view!=="drafts";
     sort.querySelector('[value="name_desc"]').disabled=view==="drafts";
     if(sort.selectedOptions[0]?.disabled)sort.value="name";
@@ -132,7 +137,8 @@ async function studioLibrary(container,params) {
     try {
       const filters={view,revision:ui.revision,category,q:query.value.trim(),sort:sort.value,limit:perPage.value,page};
       if(view==="drafts")Object.assign(filters,{state:state.value,scope:params.get("view")==="drafts"?"homebrew":""});
-      else Object.assign(filters,{manual:source.value,level:category==="spell"?level.value:""});
+      else Object.assign(filters,{manual:source.value,level:category==="spell"?level.value:"",
+        variants:["weapon","armor","shield"].includes(category)?variants.value:undefined});
       const data=await request("/api/studio/catalog",filters);
       if(ticket!==serial)return;
       const columns=["Nombre",...(!category?["Categoría"]:[]),...(dataLabels[category]||[]),"Procedencia","Estado",""];
@@ -142,8 +148,8 @@ async function studioLibrary(container,params) {
         return [name,...(!category?[cat(row.category)]:[]),...summaryCells(row),
           view==="drafts"?label(row.scope):row.source_id?book(row.source_id):"Compendio",
           view==="drafts"?(row.profile?.editorial==="approve"?chip("Aprobado localmente","good"):status(row.state)):
-            view==="documentary"?status(row.status):chip("Identidad del compendio"),
-          sheetLink(ref,"Editar",{mode:"edit"},"text-button")];
+            view==="documentary"?status(row.status):row.configuration?chip("Configuración"):chip(readingStates[row.completion?.state]||"Identidad"),
+          row.configuration?sheetLink(ref,"Comparar",{},"text-button"):sheetLink(ref,"Editar",{mode:"edit"},"text-button")];
       });
       output.replaceChildren(rows.length?table(columns,rows,category?cat(category):"Fichas"):
         empty("No hay fichas con esos filtros. Prueba otro nombre o cambia la procedencia."),
@@ -153,7 +159,7 @@ async function studioLibrary(container,params) {
     } finally { if(ticket===serial)output.setAttribute("aria-busy","false"); }
   }
   query.addEventListener("input",()=>{clearTimeout(timer);timer=setTimeout(()=>refresh(1),180);});
-  for(const field of [source,sort,perPage,level,state])field.addEventListener("change",()=>{
+  for(const field of [source,sort,perPage,level,state,variants])field.addEventListener("change",()=>{
     remember("library-page-size",Number(perPage.value));refresh(1);
   });
   const title=category?cat(category):params.get("view")==="drafts"?"Homebrew":"Biblioteca";
@@ -286,14 +292,14 @@ function progressionEditor(initial,changed) {
     const cells=powers.map((key,i)=>numberInput(saved[key]==="unlimited"?undefined:saved[key],0,i===0?30:100));
     const infinite=h("input",{type:"checkbox",checked:saved.uses==="unlimited","aria-label":"Usos ilimitados en nivel "+level});
     const traits=input("",saved.features||"",{"aria-label":"Rasgos del nivel "+level});
-    const resources=input("",saved.resources||"",{"aria-label":"Recursos del nivel "+level});
+    const resources=input("",typeof saved.resources==="string"?saved.resources:"",{"aria-label":"Recursos del nivel "+level});
     const slots=Array.from({length:9},(_,i)=>numberInput(saved.slots?.find(s=>s.tier===i+1)?.count,0,100));
     cells.forEach((c,i)=>c.setAttribute("aria-label",["Competencia","Usos","Trucos","Conjuros","Espacios de pacto"][i]+" en nivel "+level));
     slots.forEach((c,i)=>c.setAttribute("aria-label","Espacios de grado "+(i+1)+" en nivel "+level));
     function redraw(){cells[1].disabled=infinite.checked;}
     infinite.addEventListener("change",()=>{redraw();changed();});
     redraw();
-    rows.push({cells:[level,cells[0],traits,resources,h("div",{class:"inline"},cells[1],h("label",{},infinite," Ilimitados")),
+    rows.push({saved,cells:[level,cells[0],traits,resources,h("div",{class:"inline"},cells[1],h("label",{},infinite," Ilimitados")),
       cells[2],cells[3],cells[4],h("details",{},h("summary",{},"Grados 1–9"),
         h("div",{class:"slots-grid"},slots.map((control,i)=>fieldLabel(String(i+1),control))))],
     value:()=>({...nonempty({features:traits.value,resources:resources.value,
@@ -304,7 +310,11 @@ function progressionEditor(initial,changed) {
   return {element:h("section",{},h("h2",{},"Progresión de nivel"),notice("Deja en blanco los datos desconocidos. Marca «Ilimitados» cuando corresponda."),
     table(["Nivel","Competencia","Rasgos","Recursos","Usos","Trucos","Conjuros","Pacto","Espacios"],
       rows.map(row=>row.cells),"Progresión de niveles")),
-    get:()=>rows.flatMap(row=>{const values=row.value();return Object.keys(values).length?[{level:row.level,...values}]:[];})};
+    get:()=>rows.flatMap(row=>{
+      const {level,features,resources,proficiency,uses,cantrips,spells,pact_slots,slots,...underlying}=row.saved;
+      const values={...underlying,...row.value()};
+      return Object.keys(values).length?[{level:row.level,...values}]:[];
+    })};
 }
 
 function requirementEditor(initial,changed) {
@@ -392,7 +402,7 @@ function relationEditor(category,reference,onQueue) {
     if(!reference)return;
     const data=await request("/api/links",{ref:reference});
     const rows=data.drafts.filter(row=>choices.some(c=>c.kind===row.kind));
-    existing.replaceChildren(
+    existing.replaceChildren(...[
       rows.length?h("h3",{},"Relaciones de trabajo"):null,
       ...rows.map(row=>{
         const other=row.source===reference?row.target:row.source;
@@ -416,7 +426,7 @@ function relationEditor(category,reference,onQueue) {
         h("ul",{},data.canonical.rows.map(row=>h("li",{},sheetLink("canonical:"+
           (row.source===reference.slice(10)?row.target:row.source),row.other)))),
         link("relaciones","Ver todas",{ref:reference},"button")):null,
-    );
+    ].filter(Boolean));
   }
   function draw() {
     const option=choices[Number(chooser.value)];
@@ -429,7 +439,7 @@ function relationEditor(category,reference,onQueue) {
     function redrawPicker(){target=null;pickerHost.replaceChildren(picker("Busca la ficha",row=>{target=row;},{category:group.value}));}
     group.addEventListener("change",redrawPicker);
     redrawPicker();
-    setup.replaceChildren(fieldLabel("Relación",chooser),fieldLabel("Categoría relacionada",group),
+    setup.replaceChildren(...[fieldLabel("Relación",chooser),fieldLabel("Categoría relacionada",group),
       h("div",{class:"span"},pickerHost),dataControl&&h("div",{class:"span"},dataControl.element),
       option.kind==="proficiency"&&fieldLabel("Tipo de competencia",proficiency),
       h("div",{class:"actions span"},act("Vincular ficha",()=>{
@@ -441,7 +451,7 @@ function relationEditor(category,reference,onQueue) {
         entry.append(act("Quitar",()=>{remove();entry.remove();}));
         queued.append(entry);
         redrawPicker();
-      })));
+      }))].filter(Boolean));
   }
   chooser.addEventListener("change",draw);
   draw();
@@ -450,7 +460,7 @@ function relationEditor(category,reference,onQueue) {
   return section;
 }
 
-function typedForm(initial,category,reference,onSave) {
+function typedForm(initial,category,reference,onSave,onImpact=null) {
   const fields={...initial.fields};
   const data=structuredClone(fields.studio_profile||{});
   const queue=[];
@@ -740,6 +750,10 @@ function typedForm(initial,category,reference,onSave) {
     h("button",{type:"button",role:"tab","data-tab":key,onclick:()=>switchTab(key)},title))));
   switchTab("general");
   const submit=h("button",{type:"submit",class:"primary"},"Guardar borrador");
+  function formValues(){
+    for(const apply of getters)apply();
+    return {name_es:nameEs.value.trim(),name_en:nameEn.value.trim(),fields:{...fields,studio_profile:data}};
+  }
   form.addEventListener("submit",async event=>{
     event.preventDefault();
     messages.replaceChildren();
@@ -747,10 +761,8 @@ function typedForm(initial,category,reference,onSave) {
       switchTab("general");nameEs.focus();
       messages.append(notice("Escribe un nombre antes de guardar."));return;
     }
-    for(const apply of getters)apply();
-    fields.studio_profile=data;
     submit.disabled=true;
-    try {await onSave({name_es:nameEs.value.trim(),name_en:nameEn.value.trim(),fields},queue);}
+    try {await onSave(formValues(),queue);}
     catch(error){messages.append(notice(error.message));messages.scrollIntoView({block:"nearest"});}
     finally {submit.disabled=false;}
   });
@@ -759,7 +771,13 @@ function typedForm(initial,category,reference,onSave) {
     if(tabEntry)switchTab(tabEntry[0]);
   },true);
   form.append(nav,...[...tabs.values()].map(item=>item.body),messages,h("div",{class:"editor-footer"},
-    submit,act("Cancelar",async()=>{
+    submit,onImpact&&act("Previsualizar impacto",async()=>{
+      const impact=await onImpact(formValues());
+      messages.replaceChildren(h("h3",{},"Variantes afectadas"),impact.variants.length?bodyList(impact.variants.map(row=>
+        row.name+" · "+row.changes.map(field=>unifiedLabels[field.field]||field.field).join(", "))):
+        h("p",{},"Las variantes personales conservan sus valores con estos cambios."));
+      messages.scrollIntoView({block:"nearest"});
+    }),act("Cancelar",async()=>{
       if(ui.dirty&&!await confirmChange("Descartar los cambios","Se recuperará la última versión guardada."))return;
       ui.dirty=false;
       location.hash=reference?href("ficha",{ref:reference}):href("fichas",{category,view:"drafts"});
@@ -896,6 +914,7 @@ function lifecycle(result,reference) {
         Object.entries(row.changes||{}).map(([field,value])=>[field,value.before])))),
       h("section",{},h("h3",{},"Después"),valueTree(Object.fromEntries(
         Object.entries(row.changes||{}).map(([field,value])=>[field,value.after]))))),
+      sheetLink(reference,"Consultar esta versión",{version:row.version},"button"),
       act("Restaurar esta versión",()=>run("restore",row.version))),
   ]));
   const links=dependencies.length?h("details",{},h("summary",{},"Elementos dependientes"),
@@ -908,6 +927,7 @@ function lifecycle(result,reference) {
 async function studioSheet(container,params) {
   const reference=params.get("ref");
   const mode=params.get("mode")||"read";
+  const edition=params.get("edition");
   if(!reference&&!params.get("category")){
     const category=select("category",opt("Seleccionar categoría",ui.info.categories),"",{required:true});
     container.append(heading("Nueva ficha","Selecciona el tipo de contenido que vas a preparar."),
@@ -916,17 +936,15 @@ async function studioSheet(container,params) {
       }},fieldLabel("Categoría",category),h("div",{class:"actions"},h("button",{type:"submit",class:"primary"},"Abrir formulario"))));
     return;
   }
-  const loaded=reference?await request("/api/studio/sheet",{revision:ui.revision,ref:reference}):
+  const loaded=reference?await request("/api/studio/sheet",{revision:ui.revision,ref:reference,edition,version:params.get("version")}):
     {category:params.get("category"),data:{name_es:"",name_en:"",fields:{}}};
   const {category,data,draft,provenance}=loaded;
   if(!ui.info.categories[category])throw new Error("Selecciona una categoría de la biblioteca.");
   const editing=mode==="edit"||mode==="variant"||mode==="duplicate"||!reference;
   const scope=mode==="variant"?"variant":mode==="duplicate"?"homebrew":draft?.scope||(reference?"proposal":"homebrew");
-  const sourceRef=reference?.startsWith("canonical:")&&provenance?.id?
-    "candidate:"+provenance.revision_id+"/"+provenance.id:reference;
+  const sourceRef=loaded.configuration?loaded.base_ref:reference;
   if(reference&&mode==="edit"&&!draft){
-    const existing=(await request("/api/studio/sheet",{revision:ui.revision,ref:sourceRef})).drafts
-      ?.find(item=>item.scope==="proposal");
+    const existing=loaded.drafts?.find(item=>item.scope==="proposal"&&(item.edition||null)===edition);
     if(existing){history.replaceState(null,"",href("ficha",{ref:"draft:"+existing.id,mode:"edit"}));return render();}
   }
   const lookup=link("fichas",cat(category),{category,view:draft?"drafts":undefined},"text-button");
@@ -934,9 +952,10 @@ async function studioSheet(container,params) {
   const subtitle=[cat(category),draft?label(draft.scope):sourceRef?label(provenance?.status||"documented"):"Homebrew"].join(" · ");
   const buttons=[];
   if(reference&&!editing){
-    if(!draft||["draft","hidden"].includes(draft.state))buttons.push(sheetLink(reference,"Editar",{mode:"edit"},"primary button"));
-    buttons.push(sheetLink(reference,"Duplicar",{mode:"duplicate"},"button"));
-    if(!draft||draft.scope!=="variant")buttons.push(sheetLink(reference,"Crear variante",{mode:"variant"},"button"));
+    if(!loaded.configuration&&!loaded.historical_version&&(!draft||["draft","hidden"].includes(draft.state)))
+      buttons.push(sheetLink(reference,"Editar",{mode:"edit",edition},"primary button"));
+    if(!loaded.configuration)buttons.push(sheetLink(reference,"Duplicar",{mode:"duplicate",edition},"button"));
+    if(!loaded.historical_version)buttons.push(sheetLink(reference,"Crear variante",{mode:"variant",edition},"button"));
   }
   container.append(h("div",{class:"sheet-origin"},lookup),heading(title,subtitle,buttons));
   if(editing){
@@ -950,18 +969,35 @@ async function studioSheet(container,params) {
     container.append(typedForm(initial,category,editingDraft?reference:null,async(values,links)=>{
       const saved=await request("/api/studio/sheet",{},{
         id:editingDraft?draft.id:undefined,version:editingDraft?draft.version:undefined,
-        scope,category,source_ref:editingDraft?undefined:sourceRef,data:values,links,
+        scope,category,source_ref:editingDraft?undefined:sourceRef,data:values,links,edition,revision:ui.revision,
       });
       notify(saved.findings.length?"Borrador guardado. Hay campos por revisar.":"Borrador guardado.");
       ui.dirty=false;
       const destination=href("ficha",{ref:"draft:"+saved.draft.id});
       if(location.hash===destination)await render();else location.hash=destination;
-    }));
+    },reference&&!loaded.configuration?values=>request("/api/studio/impact",{},{
+      ref:sourceRef,data:values,edition,revision:ui.revision,
+    }):null));
     return;
   }
   if(data.name_en&&data.name_en!==title)container.append(h("p",{class:"sheet-subtitle"},data.name_en));
-  container.append(sheetReading(loaded,reference));
-  if(draft)container.append(lifecycle(loaded,reference));
+  if(loaded.unified)container.append(unifiedSheet(loaded,reference,params.get("compare")));
+  else if(loaded.configuration)container.append(variantComparison(loaded));
+  else container.append(sheetReading(loaded,reference));
+  if(loaded.changes&&draft){
+    container.append(variantComparison(loaded,!loaded.historical_version&&["draft","hidden"].includes(draft.state)?async(field)=>{
+      await request("/api/studio/sheet",{},{id:draft.id,version:draft.version,data,revision:ui.revision,inherit_field:field});
+      await render();
+    }:null));
+    if(!loaded.historical_version&&["draft","hidden"].includes(draft.state))
+      container.append(act("Volver a heredar los campos de la base",async()=>{
+        if(!await confirmChange("Restaurar herencia","Se guardará una nueva versión con los campos que aporta la base."))return;
+        await request("/api/studio/sheet",{},{id:draft.id,version:draft.version,data,revision:ui.revision,restore_inheritance:true});
+        await render();
+      }));
+  }
+  if(loaded.historical_version)container.append(sheetLink(reference,"Abrir versión de trabajo",{},"button"));
+  else if(draft)container.append(lifecycle(loaded,reference));
 }
 
 const reviewTitles={correct:"Confirmar lectura",confirmed_extraction:"Confirmar extracción correcta",
@@ -1216,7 +1252,7 @@ function firstSteps(container) {
     h("section",{},h("h2",{},title),h("p",{},text),link(path,label,{},"button")))));
 }
 
-const editorRoutes={inicio:studioHome,fichas:studioLibrary,ficha:studioSheet,cotejo:studioReview,
+const editorRoutes={inicio:studioHome,fichas:studioLibrary,ficha:studioSheet,cotejo:studioReview,fuente:sourcePage,
   normalizaciones:normalizationPage,traducciones:translationsPage,glosario:glossaryPage,ayuda:firstSteps};
 
 start();

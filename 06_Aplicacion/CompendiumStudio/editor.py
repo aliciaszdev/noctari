@@ -2,12 +2,17 @@
 import copy
 import hashlib
 import json
+import re
 import uuid
 
 from .catalog import unpack
+from .configurations import Configurations
+from .inheritance import apply, diff, display_changes
 from .model import REVISION, Conflict, Invalid, Missing, compact, folded, now, number, required
-from .profiles import (ABILITIES, REQUIREMENT_TARGETS, VERIFIED_EQUIPMENT, VERIFIED_NAMES, VOCABULARY, ability_modifier,
-                       approval_findings, from_catalogue, from_document, validate)
+from .profiles import (ABILITIES, REQUIREMENT_TARGETS, VERIFIED_NAMES, VOCABULARY, ability_modifier,
+                       approval_findings, from_document, validate)
+from .reconciliation import Reconciliation, editor_data
+from .reconcile_fields import name_key
 
 
 GLOSSARY = (
@@ -42,6 +47,8 @@ class Editor:
     def __init__(self, workspace):
         self.workspace = workspace
         self.catalog = workspace.catalog
+        self.reconciliation = Reconciliation(self.catalog)
+        self.configurations = Configurations(self.catalog)
 
     def info(self):
         with self.catalog.connection() as db:
@@ -60,31 +67,63 @@ class Editor:
             return self.workspace.drafts(query)
         if area not in ("canonical", "documentary"):
             raise Invalid("Selecciona una forma de consulta del catálogo.")
+        q = filters.get("q","")
+        requested_bonus = re.fullmatch(r"(.+?)\s*\+([1-3])",q.strip())
+        if area=="canonical" and (requested_bonus or filters.get("variants") in ("only","both")):
+            return self._variant_catalog(revision,query,requested_bonus)
         result = self.catalog.list(revision, query, area)
-        if area=="canonical" and revision==REVISION and any(row["category"] in ("weapon","armor") for row in result["rows"]):
-            with self.catalog.connection() as db:
-                placeholders = ",".join("?" for _ in VERIFIED_EQUIPMENT)
-                matches = {row["canonical_id"]:unpack(row,"fields") for row in db.execute(
-                    "SELECT * FROM pdf_review_candidate_page WHERE revision_id=? AND id IN ("+placeholders+")",
-                    (revision,*VERIFIED_EQUIPMENT))}
-        else:
-            matches = {}
+        unified = self.reconciliation.profiles(revision,result["rows"],with_relations=False) if area=="canonical" else {}
         for row in result["rows"]:
             raw = row.pop("editor_fields", None)
-            summary = row.pop("editor_summary",None)
             if raw:
                 row["profile"], row["normalizations"] = from_document({
                     **row, "revision_id": revision, "fields": json.loads(raw),
                 })
                 row["original_name"] = row["name"]
                 row["name"] = next((p["proposal"] for p in row["normalizations"] if p["field"]=="name"),row["name"])
-            elif row["id"] in matches:
-                row["profile"],row["normalizations"] = from_document(matches[row["id"]])
-            elif summary:
-                fields = json.loads(summary)
-                row["profile"] = from_catalogue(row["category"],fields)
-                row["level"] = fields.get("level")
+            elif profile := unified.get(row["id"]):
+                self._list_profile(row,profile)
         return result
+
+    @staticmethod
+    def _list_profile(row,profile):
+        fields = editor_data(profile)["fields"]
+        row["profile"] = {key:value for key,value in fields["studio_profile"].items()
+                          if key not in ("translations","progression","abilities")}
+        row["level"] = fields.get("level")
+        row["completion"] = profile["completion"]
+        row["source_count"] = len({entry["source_id"] for entry in profile["sources"] if entry.get("active",True)})
+        return row
+
+    def _variant_catalog(self, revision, query, requested_bonus):
+        page = number(query.get("page",1),1,10000,"La página")
+        limit = number(query.get("limit",25),1,100,"El tamaño de página")
+        categories = (query["category"],) if query.get("category") else ("weapon","armor","shield")
+        variants = []
+        for category in categories:
+            if category not in ("weapon","armor","shield"):
+                continue
+            filters = dict(query,category=category,page=1,limit=100,q=requested_bonus[1] if requested_bonus else query.get("q",""))
+            while True:
+                listing = self.catalog.list(revision,filters,"canonical")
+                profiles = self.reconciliation.profiles(revision,listing["rows"],with_relations=False)
+                for row in listing["rows"]:
+                    profile = profiles[row["id"]]
+                    data = editor_data(profile)
+                    if not requested_bonus and query.get("variants")=="both":
+                        variants.append(self._list_profile(row,profile))
+                    for option in self.configurations.options(revision,profile,data):
+                        if requested_bonus and option["parameters"].get("bonus")!=int(requested_bonus[2]):
+                            continue
+                        results,_ = self.configurations.apply(data,option)
+                        variants.append({**row,"id":option["id"],"name":option["name"],"name_en":None,
+                                         "profile":results["fields"]["studio_profile"],"configuration":True,
+                                         "source_id":option["sources"][0]["source_id"],"level":None})
+                if filters["page"]*filters["limit"]>=listing["total"]:
+                    break
+                filters["page"]+=1
+        variants.sort(key=lambda row:(name_key(row["name"]),row["id"]),reverse=query.get("sort")=="name_desc")
+        return {"rows":variants[(page-1)*limit:page*limit],"total":len(variants),"page":page,"limit":limit}
 
     def _document_data(self, document, english=None):
         fields = copy.deepcopy(document["fields"])
@@ -100,11 +139,87 @@ class Editor:
                 ORDER BY CASE status WHEN 'blocked' THEN 1 ELSE 0 END,source_id,physical,id LIMIT 25""",
                                                    (revision,identifier))]
 
-    def sheet(self, revision, reference):
+    def _canonical_data(self, revision, identifier, edition=None):
+        profile = self.reconciliation.sheet(revision,identifier,edition)
+        return profile,editor_data(profile)
+
+    def _base(self, db, revision, reference, edition=None, seen=(), pinned=None):
+        if reference in seen or len(seen)>=12:
+            raise Invalid("La dependencia de variante contiene un ciclo o es demasiado profunda.")
+        scope,_,identifier = reference.partition(":")
+        if scope=="canonical":
+            work = None
+            if pinned and pinned.get("draft_id"):
+                work = {"id":pinned["draft_id"],"version":pinned["draft_version"]}
+            elif pinned is None:
+                work = db.execute("""SELECT id,version FROM current_draft WHERE source_ref=? AND scope='proposal'
+                    AND state IN ('draft','hidden') AND coalesce(json_extract(data,'$.fields._base_edition'),'')=?
+                    ORDER BY updated DESC,id LIMIT 1""",(reference,edition or "")).fetchone()
+            if work:
+                fields,category,_ = self._base(db,revision,"draft:"+work["id"],edition,(*seen,reference),
+                                               {"draft_version":work["version"]} if pinned else None)
+                return fields,category,{"draft_id":work["id"],"draft_version":work["version"],"edition":edition}
+            profile,data = self._canonical_data(revision,identifier,edition)
+            return data["fields"],profile["category"],{"edition":profile["edition"]}
+        if scope=="candidate":
+            source_revision,_,candidate = identifier.partition("/")
+            with self.catalog.connection() as original:
+                document = self.catalog.candidate(original,source_revision,candidate)
+            data,_ = self._document_data(document)
+            return data["fields"],document["category"],{}
+        if scope=="draft":
+            draft = self.workspace._draft(db,identifier)
+            version = pinned.get("draft_version") if pinned else draft["version"]
+            if version!=draft["version"]:
+                row = db.execute("SELECT data FROM draft_version WHERE draft_id=? AND version=?",(identifier,version)).fetchone()
+                if row is None:
+                    raise Missing("No existe la versión fijada de la ficha base.")
+                fields = json.loads(row["data"])["fields"]
+            else:
+                fields = draft["data"]["fields"]
+            if payload := fields.get("_inheritance"):
+                fields,_,_ = self._variant_data(db,revision,draft["source_ref"],payload,(*seen,reference),bool(pinned))
+            return fields,draft["category"],{"draft_id":identifier,"draft_version":version}
+        raise Invalid("La ficha no admite herencia desde ese tipo de referencia.")
+
+    def _variant_data(self, db, revision, source_ref, instruction, seen=(), historical=False):
+        fixed_revision = instruction.get("revision") or revision
+        base,category,_ = self._base(db,fixed_revision,source_ref,instruction.get("edition"),seen,
+                                     instruction.get("pin") if historical else None)
+        base = {key:value for key,value in base.items() if not key.startswith("_base_")}
+        return apply(base,instruction.get("delta")),category,base
+
+    def _drafts_for(self, db, reference):
+        return [dict(row) for row in db.execute("""SELECT id,version,scope,state,
+            coalesce(nullif(json_extract(data,'$.name_es'),''),json_extract(data,'$.name_en')) AS name,
+            json_extract(data,'$.fields._base_edition') AS edition
+            FROM current_draft WHERE source_ref=? AND state IN ('draft','hidden')
+            ORDER BY updated DESC,id LIMIT 50""",(reference,))]
+
+    def sheet(self, revision, reference, edition=None, version=None):
+        revision = revision or REVISION
+        if not isinstance(reference,str):
+            raise Invalid("Selecciona la ficha que quieres consultar.")
+        if reference.startswith("config:"):
+            profile,data,option,changes = self.configurations.select(revision,reference,self._canonical_data)
+            return {"category":profile["category"],"data":data,"configuration":option,
+                    "base_ref":"canonical:"+profile["id"],"changes":changes,"documents":[]}
+        if reference.startswith("canonical:"):
+            canonical,data = self._canonical_data(revision,reference.partition(":")[2],edition)
+            with self.workspace.connection() as db:
+                drafts = self._drafts_for(db,reference)
+                documentary_drafts = [item for candidate in canonical["documents"]
+                                      for item in self._drafts_for(db,f"candidate:{revision}/{candidate['id']}")]
+            provenance = canonical["provenance"]
+            if provenance:
+                provenance = dict(provenance,id=provenance["candidate_id"],revision_id=revision,physical=provenance["page"])
+            return {"category":canonical["category"],"data":data,"provenance":provenance,
+                    "documents":canonical["documents"],"drafts":drafts,"findings":[],"unified":canonical,
+                    "documentary_drafts":documentary_drafts,
+                    "configurations":self.configurations.options(revision,canonical,data)}
         with self.workspace.connection() as db:
             origin = self.workspace.ref(db, reference)
-            drafts = [dict(row) for row in db.execute("""SELECT id,version,scope,state FROM current_draft
-                WHERE source_ref=? AND state IN ('draft','hidden') ORDER BY updated DESC,id LIMIT 25""", (reference,))]
+            drafts = self._drafts_for(db,reference)
         category = origin["category"]
         provenance, related, normalizations = None, [], []
         if reference.startswith("candidate:"):
@@ -118,25 +233,23 @@ class Editor:
             provenance = {key:document[key] for key in ("id","revision_id","source_id","physical","printed","status","digest")}
             if document["canonical_id"]:
                 related = self.matching_documents(parsed_revision,document["canonical_id"])
-        elif reference.startswith("canonical:"):
-            identifier = reference.partition(":")[2]
-            related = self.matching_documents(revision, identifier)
-            identity = self.catalog.canonical(identifier)
-            fields = origin["fields"] | {"studio_profile":from_catalogue(category,origin["fields"])}
-            data = {"name_es":identity["name_es"] or "","name_en":identity["name_en"] or "","fields":fields}
-            if version := next((r for r in identity["versions"] if r["version_id"]==identity.get("version")), None):
-                provenance = {"source_id":version["source_id"],"status":identity.get("record",{}).get("review")}
-            for match in related:
-                if revision==REVISION and (match["id"] in VERIFIED_EQUIPMENT or match["id"] in VERIFIED_NAMES):
-                    document = self.catalog.candidate_details(revision,match["id"])
-                    data, normalizations = self._document_data(document,origin.get("name_en"))
-                    provenance = {key:document[key] for key in
-                                  ("id","revision_id","source_id","physical","printed","status","digest")}
-                    break
         else:
             draft = self.workspace.draft(reference.partition(":")[2])
-            data = draft["data"]
+            history = None
+            if version:
+                version = number(version,1,draft["version"],"La versión")
+                history = next(row for row in draft["history"] if row["version"]==version)
+            data = copy.deepcopy(history["data"] if history else draft["data"])
             original = draft.get("source_ref") or ""
+            changes = None
+            if instruction := data["fields"].get("_inheritance"):
+                decision = data["fields"].get("studio_profile",{}).get("editorial")
+                with self.workspace.connection() as db:
+                    inherited,_,base = self._variant_data(db,revision,original,instruction,(reference,),bool(history))
+                data["fields"] = inherited
+                if decision:
+                    inherited.setdefault("studio_profile",{})["editorial"] = decision
+                changes = display_changes(base,inherited)
             if original.startswith("candidate:"):
                 parsed_revision, _, candidate = original.partition(":")[2].partition("/")
                 with self.catalog.connection() as db:
@@ -152,7 +265,8 @@ class Editor:
                      (None,translation_hash(original_text))]
             return {"category":category,"data":data,"draft":draft,"findings":validate(copy.deepcopy(data["fields"])),
                     "approval_findings":approval_findings(category,copy.deepcopy(data["fields"])),
-                "provenance":provenance,"documents":related,"stale_translations":stale}
+                    "provenance":provenance,"documents":related,"stale_translations":stale,"changes":changes,
+                    "base_ref":original or None,"drafts":drafts,"historical_version":version}
         return {"category":category,"data":data,"provenance":provenance,"documents":related,
                 "drafts":drafts,"findings":validate(copy.deepcopy(data["fields"])),"normalizations":normalizations}
 
@@ -165,6 +279,11 @@ class Editor:
             identifier = payload.get("id")
             body = copy.deepcopy(payload.get("data"))
             payload = dict(payload,data=body)
+            effective = body
+            draft = self.workspace._draft(db,identifier) if identifier else None
+            kind = draft["scope"] if draft else payload.get("scope")
+            source_ref = draft["source_ref"] if draft else payload.get("source_ref")
+            revision = payload.get("revision") or REVISION
             if isinstance(body,dict) and isinstance(body.get("fields"),dict):
                 profile = body["fields"].get("studio_profile",{})
                 if not isinstance(profile,dict):
@@ -172,8 +291,7 @@ class Editor:
                 profile.pop("editorial",None)
                 translations = profile.get("translations",{})
                 if isinstance(translations,dict) and all(isinstance(t,dict) for t in translations.values()):
-                    prior = (self.workspace._draft(db,identifier)["data"]["fields"].get("studio_profile",{})
-                             .get("translations",{}) if identifier else {})
+                    prior = draft["data"]["fields"].get("studio_profile",{}).get("translations",{}) if draft else {}
                     for lang, source in (("en","es"),("es","en")):
                         translation = translations.get(lang,{})
                         text = translation.get("description")
@@ -184,6 +302,31 @@ class Editor:
                                 translation.get("state")!=prior.get(lang,{}).get("state")
                             ):
                                 translation["description_original_hash"] = translation_hash(source_text)
+                body["fields"].pop("_inheritance",None)
+                body["fields"].pop("_base_edition",None)
+                if kind=="variant":
+                    prior = draft["data"]["fields"].get("_inheritance",{}) if draft else {}
+                    edition = prior.get("edition") or payload.get("edition")
+                    fixed = prior.get("revision") or revision
+                    base,category,pin = self._base(db,fixed,source_ref or "",edition,("draft:"+identifier,) if identifier else ())
+                    base = {key:value for key,value in base.items() if not key.startswith("_base_")}
+                    if payload.get("restore_inheritance") is True:
+                        body["fields"] = copy.deepcopy(base)
+                    if field := payload.get("inherit_field"):
+                        original = base.get("studio_profile",{})
+                        edited = body["fields"].setdefault("studio_profile",{})
+                        if field in original:
+                            edited[field] = copy.deepcopy(original[field])
+                        else:
+                            edited.pop(field,None)
+                    effective = self.workspace.content(body,category)
+                    instructions = {"revision":fixed,"edition":edition,"pin":pin,
+                                    "delta":diff(base,effective["fields"])}
+                    payload = dict(payload,data=dict(body,fields={"_inheritance":instructions}))
+                elif kind=="proposal":
+                    edition = payload.get("edition") or (draft["data"]["fields"].get("_base_edition") if draft else None)
+                    if edition:
+                        body["fields"]["_base_edition"] = edition
             if identifier:
                 saved = self.workspace.change(identifier,dict(payload,action="edit",reason=reason),db)
             else:
@@ -192,7 +335,7 @@ class Editor:
                 """,(payload["source_ref"],)).fetchone():
                     raise Conflict("Ya existe una propuesta abierta. Abre esa versión de trabajo.")
                 saved = self.workspace.create(dict(payload,reason=reason),db)
-            for requirement in saved["data"]["fields"].get("studio_profile",{}).get("requirements",[]):
+            for requirement in (effective or {}).get("fields",{}).get("studio_profile",{}).get("requirements",[]):
                 if target := requirement.get("ref"):
                     if not str(target).startswith(("canonical:","draft:","candidate:")):
                         target = "canonical:"+str(target)
@@ -203,7 +346,48 @@ class Editor:
                         raise Conflict("Restaura la ficha relacionada antes de usarla como requisito.")
             for operation in operations:
                 self._save_relation(db, "draft:"+saved["id"], operation)
-        return self.sheet("", "draft:" + saved["id"])
+        return self.sheet(revision,"draft:"+saved["id"])
+
+    def impact(self, payload):
+        reference = required(payload.get("ref"),"la ficha base",280)
+        revision = payload.get("revision") or REVISION
+        edition = payload.get("edition")
+        with self.workspace.connection() as db:
+            baseline,category,_ = self._base(db,revision,reference,edition)
+            revised = self.workspace.content(copy.deepcopy(payload.get("data")),category)["fields"]
+            options = [reference]
+            if reference.startswith("draft:"):
+                base = self.workspace._draft(db,reference.partition(":")[2])
+                if base["scope"]=="proposal" and base["source_ref"]:
+                    options.append(base["source_ref"])
+            result = []
+            for parent in options:
+                for entry in self._drafts_for(db,parent):
+                    if entry["scope"]!="variant":
+                        continue
+                    fields = self.workspace._draft(db,entry["id"])["data"]["fields"]
+                    instruction = fields.get("_inheritance")
+                    if not instruction or instruction.get("edition")!=edition:
+                        continue
+                    previous = apply(baseline,instruction["delta"])
+                    proposed = apply(revised,instruction["delta"])
+                    changes = [row for row in display_changes(previous,proposed) if row["kind"]!="inherited"]
+                    if changes:
+                        result.append({"id":entry["id"],"name":entry["name"],"changes":changes})
+        return {"variants":result}
+
+    def change_draft(self,payload):
+        identifier = payload.get("id")
+        if payload.get("action")!="approve":
+            return self.workspace.change(identifier,payload)
+        with self.workspace.connection(write=True) as db:
+            draft = self.workspace._draft(db,identifier)
+            instruction = draft["data"]["fields"].get("_inheritance")
+            fields = None
+            if instruction:
+                fields,_,_ = self._variant_data(db,REVISION,draft["source_ref"],instruction,("draft:"+identifier,))
+            result = self.workspace.change(identifier,payload,db,resolved_fields=fields)
+        return self.workspace.draft(result["id"])
 
     def _save_relation(self, db, reference, operation):
         link_id = operation.get("id")

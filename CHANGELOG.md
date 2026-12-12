@@ -2,6 +2,13 @@
 
 Repositorio oficial [aliciaszdev/noctari](https://github.com/aliciaszdev/noctari).
 
+## Fase 01C.3B.1B · 2026-12-12 · Reconciliación
+
+- Resolución local por campo desde las versiones históricas y las extracciones 2014 enlazadas, con procedencia y comparativa de publicaciones.
+- Perfiles de clase con progresión, relaciones consolidadas y búsqueda de nombres y alias. Se conserva la distinción entre Cambiante y Replicante.
+- Configuraciones de equipo, variantes privadas con herencia, vista de diferencias y previsualización de impacto.
+- Inventario previo, muestra congelada e informes de cobertura de todas las identidades. [Guía del compendio unificado](01_Documentacion/Auditorias/FASE_01C3B1B_COMPENDIO.md)
+
 ## Fase 01C.3B.1A · 2026-12-12 · Editor de fichas
 
 - Biblioteca por categorías y procedencia, fichas de consulta y edición directa de contenido privado versionado.

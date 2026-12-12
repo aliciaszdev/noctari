@@ -35,7 +35,7 @@ const count = n => fmt.format(n ?? 0);
 const sectionName = name => sections.find(s => s[0]===name)?.[1] ??
   ({expediente:"Expediente documental",identidad:"Identidad canónica",editor:"Editor de borrador",clases:"Cobertura de clases",
     fichas:"Biblioteca",ficha:"Ficha",traducciones:"Traducciones",glosario:"Glosario",cotejo:"Cotejo documental",
-    normalizaciones:"Normalización",ayuda:"Primeros pasos"})[name] ?? "Studio";
+    normalizaciones:"Normalización",ayuda:"Primeros pasos",fuente:"Fuente local"})[name] ?? "Studio";
 const cat = key => ui.info?.categories[key] || label(key);
 const book = key => ui.info?.books[key] || key || "Sin manual";
 const short = value => String(value || "").slice(0,12);
@@ -57,7 +57,7 @@ function h(tag, props={}, ...children) {
     else if (v===true) node.setAttribute(k,"");
     else node.setAttribute(k,v);
   }
-  node.append(...children.flat(Infinity).filter(x=>x!==null && x!==undefined && x!==false)
+  node.append(...children.flat(Infinity).filter(x=>x!==null && x!==undefined && typeof x!=="boolean")
     .map(x=>x instanceof Node ? x : document.createTextNode(String(x))));
   if ("value" in props) node.value=props.value;
   return node;

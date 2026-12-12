@@ -177,7 +177,7 @@ class Handler(BaseHTTPRequestHandler):
         studio = self.studio
         catalog = studio.catalog
         revision = q.get("revision") or REVISION
-        if route in ("/","/app.js","/editor.js","/style.css","/icons.svg"):
+        if route in ("/","/app.js","/editor.js","/unified.js","/style.css","/icons.svg"):
             path = STATIC/("index.html" if route=="/" else route.removeprefix("/"))
             self.reply(path.read_bytes(),mimetypes.guess_type(path)[0] or "application/octet-stream")
             return
@@ -211,7 +211,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/publication":lambda:studio.publication(revision),
             "/api/classes":lambda:class_coverage(catalog,revision),
             "/api/studio/catalog":lambda:studio.editor.catalogue(revision,q),
-            "/api/studio/sheet":lambda:studio.editor.sheet(revision,q.get("ref")),
+            "/api/studio/sheet":lambda:studio.editor.sheet(revision,q.get("ref"),q.get("edition"),q.get("version")),
             "/api/studio/review":lambda:studio.editor.review(revision,q.get("id")),
             "/api/studio/normalizations":lambda:studio.editor.normalizations(revision,q),
             "/api/studio/glossary":studio.editor.glossary,
@@ -226,12 +226,13 @@ class Handler(BaseHTTPRequestHandler):
         studio = self.studio
         operations = {
             "/api/drafts":lambda:studio.workspace.create(payload),
-            "/api/draft":lambda:studio.workspace.change(payload.get("id"),payload),
+            "/api/draft":lambda:studio.editor.change_draft(payload),
             "/api/decide":lambda:studio.workspace.decide(payload.get("area"),payload),
             "/api/links":lambda:studio.workspace.save_link(payload),
             "/api/audit":lambda:studio.jobs.start(payload.get("revision"),payload.get("mode")),
             "/api/cancel":lambda:studio.jobs.cancel(payload.get("id")),
             "/api/studio/sheet":lambda:studio.editor.save(payload),
+            "/api/studio/impact":lambda:studio.editor.impact(payload),
             "/api/studio/relation":lambda:studio.editor.relate(payload),
             "/api/studio/review":lambda:studio.editor.resolve(payload),
             "/api/studio/normalizations":lambda:studio.editor.normalize_batch(payload),

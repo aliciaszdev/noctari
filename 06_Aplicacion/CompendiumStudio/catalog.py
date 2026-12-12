@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from functools import lru_cache
 
 from .model import ROOT, Conflict, Invalid, Missing, folded, literal_like, number
+from .reconcile_fields import name_key
 
 
 def unpack(row, *keys):
@@ -26,6 +27,7 @@ class Catalog:
         try:
             db.row_factory = sqlite3.Row
             db.create_function("fold",1,folded,deterministic=True)
+            db.create_function("name_key",1,name_key,deterministic=True)
             db.execute("PRAGMA query_only=ON")
             yield db
         finally:
@@ -95,8 +97,18 @@ class Catalog:
             criteria.append(f"c.name_{language} IS NOT NULL")
         if query := filters.get("q","").strip():
             names = (f"c.name_{language}",) if language in ("es","en") else ("c.name_es","c.name_en","c.id")
-            criteria.append("("+" OR ".join(f"fold({name}) LIKE ? ESCAPE '\\'" for name in names)+")")
-            params.extend([literal_like(query)]*len(names))
+            if filters.get("studio")=="yes" and (normalized := name_key(query)):
+                alias_language = " AND l.lang=?" if language in ("es","en") else ""
+                conditions = [f"name_key({name}) LIKE ? ESCAPE '\\'" for name in names]
+                conditions.append("""c.id IN (SELECT l.canonical_id FROM canonical_label l
+                    WHERE name_key(l.name) LIKE ? ESCAPE '\\' """+alias_language+")")
+                criteria.append("("+" OR ".join(conditions)+")")
+                params.extend([literal_like(normalized)]*(len(names)+1))
+                if alias_language:
+                    params.append(language)
+            else:
+                criteria.append("("+" OR ".join(f"fold({name}) LIKE ? ESCAPE '\\'" for name in names)+")")
+                params.extend([literal_like(query)]*len(names))
         for key in ("category","scope"):
             if filters.get(key):
                 criteria.append(f"c.{key}=?")
@@ -122,16 +134,7 @@ class Catalog:
         columns = "c.*,coalesce(c.name_es,c.name_en,c.id) AS name"
         if studio:
             columns += """,(SELECT r.source_id FROM canonical_record r WHERE r.canonical_id=c.id AND r.active
-                              ORDER BY r.version_id DESC LIMIT 1) AS source_id,
-                (SELECT json_object('level',json_extract(v.payload,'$.level'),
-                                    'school',json_extract(v.payload,'$.school'),
-                                    'ritual',json_extract(v.payload,'$.ritual'),
-                                    'concentration',json_extract(v.payload,'$.concentration'),
-                                    'challenge_rating',json_extract(v.payload,'$.challenge_rating'),
-                                    'armor_class',json_extract(v.payload,'$.armor_class'),
-                                    'hit_points',json_extract(v.payload,'$.hit_points'))
-                 FROM canonical_record r JOIN entity_version v ON v.id=r.version_id
-                 WHERE r.canonical_id=c.id AND r.active ORDER BY r.version_id DESC LIMIT 1) AS editor_summary"""
+                              ORDER BY r.version_id DESC LIMIT 1) AS source_id"""
         ordering = "fold(name) DESC,c.id" if filters.get("sort")=="name_desc" else "fold(name),c.id"
         return sources,columns,criteria,params,ordering
 

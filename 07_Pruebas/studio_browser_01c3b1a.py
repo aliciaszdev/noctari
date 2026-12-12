@@ -235,12 +235,12 @@ def test_flows(browser, url, output):
     return covered
 
 
-def main():
+def main(argv=None, flow=test_flows, report_name="NAVEGADOR_01C3B1A.json"):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--chrome",type=Path,default=CHROME)
     parser.add_argument("--backup",type=Path,default=BACKUP)
     parser.add_argument("--output",type=Path,default=DEFAULT_OUTPUT)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     args.output.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
         temp = Path(directory)
@@ -277,10 +277,10 @@ def main():
                         return None
                 tab = until(chrome_tab,"Conexión al Chrome de prueba")
                 browser = Browser(tab["webSocketDebuggerUrl"])
-                covered = test_flows(browser,url,args.output)
+                covered = flow(browser,url,args.output)
                 result = {"browser":browser.command("Browser.getVersion"),"scenarios":covered,
                           "workspace":"copia desechable del respaldo de Studio","status":"pass"}
-                (args.output/"NAVEGADOR_01C3B1A.json").write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
+                (args.output/report_name).write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
                 print(json.dumps(result,ensure_ascii=False))
         finally:
             if browser:

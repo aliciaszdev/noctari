@@ -1,0 +1,16 @@
+# Reanudación · 01C.3B.1B
+
+La rama `fase/01c3b1b` parte de `4362d85e29b6665cde39308c76c6e539deebcde0`, comprobado contra GitHub. La revisión documental es `5ba97ce8758d2d9265837ae96ab48184caadac8f686919e3b8ab2130f54102b1`. Las 89 pruebas de partida han pasado. El manifiesto de `05_Datos/Backups/01c3b1b/` conserva tamaños, huellas e integridad comprobada de ambas bases. El espacio privado de partida contiene un borrador, dos versiones y dos decisiones.
+
+| Bloque | Estado y evidencia | Próximo paso |
+|---|---|---|
+| A y B · Diagnóstico | El perfil de Bárbaro se repartía entre Bits, Open5e, Magical20 y el Manual del Jugador. El catálogo consultaba una única carga activa y podía escoger un delta sin datos principales. Hay progresiones de Bits, del Manual del Jugador y de Tasha en la tabla `progression`. Se comprobó que Cambiante/Shifter y Replicante/Changeling tienen identificadores y páginas independientes. | Guardar el inventario de partida y medir la disponibilidad con los adaptadores. |
+| C · Identidad | `catalog.py` consulta las etiquetas en ambos idiomas y normaliza la búsqueda. Confianza suficiente exige categoría e identidad enlazada a una versión de origen. | Cotejar las correspondencias ambiguas en el catálogo documental. |
+| D · Campos | `reconciliation.py` y `reconcile_fields.py` conservan la evidencia y separan ediciones, valores alternativos y conflictos. | Añadir adaptadores especializados a los formatos que siguen sin proyección. |
+| E · Clases y subclases | `reconcile_tables.py` recupera progresión de las 13 clases y los apartados disponibles de las subclases. Se cotejaron las páginas de Monje y de Artífice. | Completar rasgos de subclases, sus conjuros y escuelas pendientes. |
+| F · Razas, dotes y trasfondos | Las dos fichas raciales de regresión tienen sus atributos documentales propios. Se procesó el conjunto local; los candidatos sin identidad siguen en revisión. | Revisar especialmente dotes y trasfondos con candidato pero sin identidad. |
+| G · Equipo y variantes | Adaptadores comunes de armas, armaduras y equipo. El índice de configuraciones reutiliza las familias históricas. Las variantes personales guardan diferencias dispersas con versión base. | Completar restricciones y efectos mágicos cuya única evidencia es narrativa. |
+| H · Conjuros y criaturas | Se proyectan prosa, cabeceras, estadísticas y fórmulas explícitas. Inquisidor drow conserva Fuerza 11 (+1) como dato bloqueado. | Completar acciones y efectos con evidencia suficiente para estructurarlos. |
+| I · Vínculos y traducciones | `reconcile_links.py` agrupa vínculos equivalentes y conserva contexto, grado y procedencias. Los alias conservan el idioma y la prueba que los identifica. | Completar traducciones de rasgos y competencias, y representar mejor las elecciones. |
+| J · Studio | Fichas unificadas, fuentes, versiones, progresión, comparación de variantes y previsualización de impacto. Chrome validó recorridos en una copia desechable. | Revisión del propietario, con la matriz de pendientes. |
+| K · Entrega | Inventario de partida, muestra congelada, auditoría global e informes privados. La auditoría documental repite los tres fallos heredados. | Mantener la incorporación activa pendiente de autorización expresa. |
