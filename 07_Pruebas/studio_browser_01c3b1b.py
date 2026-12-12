@@ -70,6 +70,27 @@ def test_flows(browser,url,output):
     browser.wait("document.querySelector('main').innerText.includes('1d4 perforante')")
     covered.append("Alias de Alabarda → relaciones consolidadas → variante +2 → búsqueda directa → segunda arma")
 
+    chrome.route(browser,"#fichas?category=armor")
+    browser.field("Buscar","Coraza +3")
+    browser.click("Coraza +3")
+    browser.wait("document.querySelector('main h1')?.textContent==='Coraza +3' && "
+                 "document.querySelector('main').innerText.includes('Precio de la variante sin cotejar')")
+    browser.capture(output/"06-coraza-variante.png")
+    browser.click("Abrir entidad base")
+    browser.wait("document.querySelector('main h1')?.textContent==='Coraza'")
+    chrome.route(browser,"#fichas?category=shield")
+    browser.field("Buscar","Escudo +2")
+    browser.click("Escudo +2")
+    browser.wait("document.querySelector('main h1')?.textContent==='Escudo +2' && "
+                 "document.querySelector('main').innerText.includes('Bonificador mágico de CA')")
+    browser.capture(output/"07-escudo-variante.png")
+    covered.append("Configuraciones independientes de armadura y escudo → modificadores y precio con procedencia")
+
+    chrome.route(browser,"#ficha?ref=canonical%3Asubclass%3Afiend")
+    browser.wait("document.querySelector('main').innerText.includes('Según el nivel del personaje')")
+    browser.capture(output/"08-competencia-heredada.png")
+    covered.append("Progresión de subclase → competencia heredada sin puntuación inventada")
+
     chrome.route(browser,"#ficha?ref=canonical%3Aclass%3Aartificer")
     browser.wait("document.querySelector('main h1')?.textContent==='Artífice' && document.querySelector('main').innerText.includes('Objetos imbuidos')")
     browser.click("Editar")

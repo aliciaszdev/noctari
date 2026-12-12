@@ -12,7 +12,7 @@ Abre [Compendium Studio](http://127.0.0.1:8765/). Detén la sesión con **Ctrl+C
 
 ## Consulta y edición
 
-- **Personajes → Clases** abre el perfil unificado. El bloque de progresión muestra los niveles disponibles con columnas según los recursos de la clase. Los rasgos enlazados conservan su propio contexto y nivel.
+- **Personajes → Clases** abre el perfil unificado. El bloque de progresión muestra los niveles disponibles con columnas según los recursos de la clase. Los rasgos enlazados conservan su propio contexto y nivel. En subclases, la etiqueta «Según el nivel del personaje» indica que el bonificador depende de la progresión general. «Sin registro», «Pendiente de cotejo» y «No aplica» indican estados distintos.
 - **Fuentes e historial** muestra los registros de origen y expedientes PDF. Cada valor indica su procedencia y las diferencias documentadas. En **Versiones reglamentarias** puedes abrir y comparar las publicaciones disponibles.
 - **Equipamiento → Armas** permite alternar entidades base y configuraciones. Busca «Alabarda +2» o abre el selector desde la ficha base. La comparación indica qué cambia y conserva el precio mágico como desconocido cuando la fuente carece de él.
 - **Crear variante** guarda los campos que cambias respecto a la base. Los campos heredados se actualizan con la versión de trabajo compatible. **Previsualizar impacto** muestra qué variantes personales recibirían el cambio. El historial puede abrir versiones con la base privada que estaba fijada al guardarlas.

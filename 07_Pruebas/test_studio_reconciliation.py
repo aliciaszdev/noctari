@@ -14,7 +14,7 @@ from CompendiumStudio.inheritance import apply, diff
 from CompendiumStudio.model import DATABASE, REVISION, Invalid
 from CompendiumStudio.reconcile_fields import name_key, project
 from CompendiumStudio.reconcile_links import consolidate
-from CompendiumStudio.reconcile_tables import progression_value
+from CompendiumStudio.reconcile_tables import progression_field, progression_value
 from CompendiumStudio.reconciliation import Reconciliation, publishable
 from CompendiumStudio.workspace import Workspace
 
@@ -63,8 +63,23 @@ class ReconciliationRules(unittest.TestCase):
         evidence = {"candidate_id":"example","source_id":"phb","page":1}
         result = progression_value([source],"2014-core",[({3:{"feature":"Rasgo de prueba"}},evidence)])[0]
         self.assertIsNone(result["proficiency"])
+        self.assertEqual(result["proficiency_state"],"absent")
         self.assertEqual(result["printed_features"],"Rasgo de prueba")
         self.assertEqual(result["sources"][-1],evidence)
+        subclass = dict(source,class_id="class:test",subclass_id="subclass:test")
+        inherited = progression_value([subclass],"2014-core")[0]
+        self.assertEqual(inherited["proficiency_state"],"inherited")
+        self.assertEqual(inherited["proficiency_dependency"],{
+            "class_id":"class:test","scope":"character_level"
+        })
+        self.assertIsNone(inherited["proficiency"])
+
+    def test_progression_availability_distinguishes_unreported_and_unusable_values(self):
+        self.assertEqual(progression_field(None),"absent")
+        self.assertEqual(progression_field(None,reported=True),"unknown")
+        self.assertEqual(progression_field(None,reported=True,evidence={"mode":"not_applicable"}),"not_applicable")
+        self.assertEqual(progression_field(0,reported=True),"observed")
+        self.assertEqual(progression_field(3,conflict=True),"conflict")
 
 
 @unittest.skipUnless(DATABASE.is_file(),"Falta el compendio local")
@@ -148,6 +163,28 @@ class LocalReconciliation(unittest.TestCase):
         inquisitor = self.editor.sheet(REVISION,"canonical:"+results["rows"][0]["id"])["unified"]
         self.assertEqual(inquisitor["fields"]["abilities"]["value"]["strength"],{"score":11,"modifier":1})
         self.assertEqual(inquisitor["fields"]["abilities"]["status"],"blocked")
+
+    def test_reject_circular_variant_dependencies(self):
+        editor = self.editor
+        base = editor.save({"scope":"homebrew","category":"weapon","data":{"name_es":"Base de prueba"}})["draft"]
+        first = editor.save({"scope":"variant","source_ref":"draft:"+base["id"],
+                             "data":{"name_es":"Variante inicial","fields":{}}})["draft"]
+        second = editor.save({"scope":"variant","source_ref":"draft:"+first["id"],
+                              "data":{"name_es":"Variante descendiente","fields":{}}})["draft"]
+        with editor.workspace.connection(write=True) as db:
+            db.execute("UPDATE draft SET source_ref=? WHERE id=?",("draft:"+second["id"],first["id"]))
+        with self.assertRaisesRegex(Invalid,"ciclo"):
+            editor.sheet(REVISION,"draft:"+second["id"])
+
+    def test_non_weapon_variants_keep_compatibility_and_source_status(self):
+        armor = self.editor.sheet(REVISION,"config:armor:breastplate/bonus/3")
+        shield = self.editor.sheet(REVISION,"config:shield:shield/bonus/1")
+        self.assertEqual(armor["data"]["fields"]["studio_profile"]["magic_ac_bonus"],3)
+        self.assertEqual(shield["data"]["fields"]["studio_profile"]["ac_bonus"],2)
+        self.assertEqual(shield["data"]["fields"]["studio_profile"]["magic_ac_bonus"],1)
+        self.assertEqual(shield["configuration"]["kind"],"documentary_configuration")
+        self.assertTrue(shield["configuration"]["description"])
+        self.assertEqual(shield["configuration"]["sources"][0]["source_id"],"dmg")
 
 
 if __name__=="__main__":

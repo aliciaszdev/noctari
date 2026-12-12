@@ -296,13 +296,15 @@ def assemble(db, revision, identity, records, documents, steps, relations, names
         present.add("parent")
     if any(row["kind"]=="proficiency" for row in official):
         present.add("proficiencies")
+    if "equipment_choices" in present:
+        present.add("starting_equipment")
     if present & NARRATIVE_KEYS:
         present.add("features_or_text")
     mechanical = present-{"name_es","name_en","description_es","description_en","features_or_text"}
     # A class progression is complete only with twenty observed rows and a usable proficiency field.
     if category=="class" and "progression" in present:
         rows = profile_fields["progression"]
-        if len(rows)!=20 or any(row["proficiency"] is None for row in rows):
+        if len(rows)!=20 or any(row["proficiency_state"]!="observed" for row in rows):
             present.remove("progression")
     versions = [{"id":key,"fields":len(value),"historical":":history:" in key,
                  "sources":sorted({cit["source_id"] for options in value.values() for _,_,cit in options})}

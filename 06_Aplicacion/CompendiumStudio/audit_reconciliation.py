@@ -163,7 +163,13 @@ def all_profiles(catalog, revision, baseline):
             "by_source":[{"category":category,"source":source,**counts} for (category,source),counts in sorted(by_source.items())]}
 
 
-def tests():
+def tests(documentary,commit):
+    for row in documentary["checks"]:
+        actual = row.get("actual",{})
+        if row["id"]=="TEST-001" and isinstance(actual,dict) and actual.get("commit")==commit and "returncode" in actual:
+            return {"run":actual["total"],"passed":actual["passed"],"failed":actual["failed"],
+                    "skipped":actual["skipped"],"exit_code":actual["returncode"],
+                    "documentary_run":documentary["run_id"],"result":actual}
     cmd = [sys.executable,"-X","utf8","-m","unittest","discover","-s","07_Pruebas"]
     run = subprocess.run(cmd,cwd=ROOT,text=True,encoding="utf-8",capture_output=True,check=False)
     text = run.stdout+run.stderr
@@ -183,10 +189,10 @@ def finish(args, folder, coverage, baseline):
     compendium_ok,compendium = verify_preservation(args.db,BACKUPS/"compendium.sqlite")
     studio_ok,studio = verify_preservation(args.workspace,BACKUPS/"studio.sqlite")
     baseline_manifest = load(BACKUPS/"baseline.json")
-    test = tests()
     browser = load(args.browser)
     documentary = load(args.documentary)
     previous = load(args.previous)
+    test = tests(documentary,git["commit"])
     before_fail = {row["id"] for row in previous["checks"] if row["status"]=="FAIL"}
     after_fail = {row["id"] for row in documentary["checks"] if row["status"]=="FAIL"}
     checks = [

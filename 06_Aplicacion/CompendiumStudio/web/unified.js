@@ -157,9 +157,11 @@ function unifiedProgression(item,relations,category) {
   const headings=["Nivel","Competencia","Rasgos y mejoras",...(hasCantrips?["Trucos"]:[]),
     ...(hasSpells?["Conjuros conocidos"]:[]),...(hasSlots?["Espacios por grado"]:[]),...counters.map(key=>resourceNames[key]),"Fuentes"];
   const levels=category==="class"?Array.from({length:20},(_,i)=>i+1):rows.map(row=>row.level);
+  const availability={unknown:"Pendiente de cotejo",absent:"Sin registro",inherited:"Según el nivel del personaje",
+    not_applicable:"No aplica",conflict:"Valores en conflicto"};
   const body=levels.map(level=>{
     const row=levelMap.get(level);
-    if(!row)return [level,...headings.slice(1).map(()=>null)];
+    if(!row)return [level,"Sin registro",...headings.slice(2).map(()=>null)];
     const names=(row.feature_entries||[]).map(feature=>{
       if(typeof feature==="string")return feature;
       const id="class_feature:"+feature.index;
@@ -168,9 +170,17 @@ function unifiedProgression(item,relations,category) {
     const modifiers=counters.map(key=>row.resources_detail[key]===undefined?null:displayRule(row.resources_detail[key],key));
     const features=row.printed_features?h("div",{},row.printed_features,
       names.length?h("details",{},h("summary",{},"Rasgos enlazados"),bodyList(names)):null):names.length?bodyList(names):null;
-    return [level,row.proficiency==null?null:signed(row.proficiency),features,
+    const proficiency=row.proficiency_state==="observed"&&row.proficiency!=null?signed(row.proficiency):
+      availability[row.proficiency_state]||null;
+    const availableSlots=row.slots.filter(slot=>slot.count>0);
+    const byTier=new Map(row.slots.map(slot=>[slot.tier,slot.count]));
+    const slots=hasSlots?h("div",{},availableSlots.map(slot=>slot.tier+"º × "+slot.count).join(" · ")||
+      (row.slots.length?"Sin espacios":"Sin registro"),
+      h("details",{},h("summary",{},"Por grado"),bodyList(Object.entries(row.slot_states||{}).map(([tier,state])=>
+        tier+"º · "+(state==="observed"?byTier.get(Number(tier)):availability[state]))))):null;
+    return [level,proficiency,features,
       ...(hasCantrips?[row.cantrips]:[]),...(hasSpells?[row.spells]:[]),
-      ...(hasSlots?[row.slots.filter(slot=>slot.count>0).map(slot=>slot.tier+"º × "+slot.count).join(" · ")||null]:[]),
+      ...(hasSlots?[slots]:[]),
       ...modifiers,h("details",{},h("summary",{},"Origen"),bodyList(sourcesFor(row.sources)))];
   });
   return h("section",{class:"unified-section"},h("h2",{},"Progresión"),table(headings,body,"Progresión por nivel"),provenanceDetails(item));

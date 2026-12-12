@@ -47,8 +47,11 @@ def documentary_progressions(db,revision):
         cells = defaultdict(dict)
         for cell in db.execute("""SELECT row_no,column_no,value,status FROM pdf_review_cell
             WHERE revision_id=? AND candidate_id=? ORDER BY row_no,column_no""",(revision,row["id"])):
-            if cell["column_no"]<len(columns) and cell["status"] in ("observed","reconstructed"):
-                cells[cell["row_no"]][columns[cell["column_no"]]] = json.loads(cell["value"])
+            if cell["column_no"]<len(columns) and cell["status"] in ("observed","reconstructed","not_applicable"):
+                value = json.loads(cell["value"]) if cell["value"] is not None else None
+                if cell["status"]=="not_applicable":
+                    value = {"mode":"not_applicable"}
+                cells[cell["row_no"]][columns[cell["column_no"]]] = value
         values = {entry["level"]:entry for entry in cells.values() if type(entry.get("level")) is int and
                   1<=entry["level"]<=20 and isinstance(entry.get("feature"),str)}
         if values:
@@ -56,6 +59,18 @@ def documentary_progressions(db,revision):
                     "printed":row["printed"],"digest":row["digest"],"status":row["status"]}
             results[owner].append((values,mark))
     return results
+
+
+def progression_field(value, *, reported=False, evidence=None, inherited_from=None, conflict=False):
+    if conflict:
+        return "conflict"
+    if evidence=={"mode":"not_applicable"}:
+        return "not_applicable"
+    if value is not None:
+        return "observed"
+    if inherited_from:
+        return "inherited"
+    return "unknown" if reported else "absent"
 
 
 def progression_value(rows, variant, printed=()):
@@ -91,14 +106,31 @@ def progression_value(rows, variant, printed=()):
         parsed_slots = [{"tier":i,"count":count} for i,value in enumerate(slots,1)
                         if (count:=bounded_integer(value,0,100)) is not None]
         proficiency = primary["proficiency_bonus"]
+        bonuses = {row["proficiency_bonus"] for row in options if row["proficiency_bonus"] is not None}
         if proficiency is None:
-            bonuses = {row["proficiency_bonus"] for row in options if row["proficiency_bonus"] is not None}
             proficiency = next(iter(bonuses)) if len(bonuses)==1 else None
+        # A subclass row does not establish a numeric character-wide proficiency bonus.
+        owner = primary.get("class_id") if primary.get("subclass_id") else None
+        reported = any("prof_bonus" in row["original"] or
+                       "proficiency_bonus" in row["original"].get("missing_printed_cells",[]) for row in options)
+        proficiency_state = progression_field(proficiency,reported=reported,evidence=observed.get("proficiency"),
+                                              inherited_from=owner,conflict=len(bonuses)>1)
+        slot_states = {str(tier):progression_field(
+            bounded_integer(slots[tier-1],0,100) if tier<=len(slots) else None,
+            reported=tier<=len(slots) and (
+                isinstance(spellcasting.get("spell_slots"),list) or f"spell_slots_level_{tier}" in spellcasting
+            ),
+            evidence=observed.get(f"slot_{tier}"),
+        ) for tier in range(1,10)}
         result.append({"level":level,"proficiency":proficiency,"feature_entries":primary["features"],
+                       "proficiency_state":proficiency_state,
+                       "proficiency_dependency":{"class_id":owner,"scope":"character_level"}
+                       if proficiency_state=="inherited" else None,
                        "printed_features":observed.get("feature"),
                        "resources_detail":resources,
                        "cantrips":spellcasting.get("cantrips_known"),"spells":spellcasting.get("spells_known"),
-                       "slots":parsed_slots,"improvements":primary["resources"].get("ability_score_bonuses"),
+                       "slots":parsed_slots,"slot_states":slot_states,
+                       "improvements":primary["resources"].get("ability_score_bonuses"),
                        "sources":sources,"selected_version":primary["version_id"]})
     return result
 
