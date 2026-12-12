@@ -18,6 +18,15 @@ DAMAGE_NAMES = {folded(text):key for key,text in DAMAGE.items()} | {key:key for 
 PLAYABLE = {"class","subclass","race","subrace","lineage","feat","background"}
 GEAR = {"weapon","armor","shield","equipment","tool","vehicle","poison","magic_item"}
 CREATURE = {"creature","npc","summon"}
+MOVEMENTS = dict(walk="walk",caminar="walk",fly="fly",volar="fly",climb="climb",trepar="climb",
+                 swim="swim",nadar="swim",burrow="burrow",excavar="burrow")
+MOVEMENT_UNITS = {"feet":"ft","ft":"ft","pie":"ft","pies":"ft","m":"m","metro":"m","metros":"m"}
+ROLL_GLYPHS = str.maketrans({"l":"1","I":"1","O":"0","o":"0"})
+SPANISH_ATTACK = re.compile(
+    r"^Ataque con (arma|conjuro) (cuerpo a cuerpo|a distancia):\s*([+\-−]\d+) a impactar,\s*"
+    r"(?:alcance|distancia)\s+(\d+)\s+(pies?|m),\s*([^\.]+)\.\s*",re.I,
+)
+SPANISH_HIT = re.compile(r"^Impacto:\s*\d+\s*\(([^)]+)\)\s+de daño\s+([\wáéíóú]+)\b",re.I)
 REFERENCE_KINDS = {"heading","fragment","reference","alias","localizer"}
 CORE = {
     "class":("hit_die","proficiencies","progression","features","starting_equipment","starting_hp","later_hp"),
@@ -39,6 +48,8 @@ EDITOR_KEYS = {
     "concentration","casting_time","range_text","duration_text","verbal","somatic","material","material_text",
     "material_cost","consumed","higher_levels","save","attack","abilities","hit_dice","armor_class","hit_points",
     "challenge","xp","proficiency","legendaries","resistance_text","immunity_text","speed_text","senses",
+    "speed","size","creature_type","alignment","subtype","traits","actions","reactions","bonus_actions","legendary_actions",
+    "subclass_levels",
     "saving_throws","skills","languages","attuned","attack_bonus","damage_bonus","magic_ac_bonus",
 }
 
@@ -47,6 +58,11 @@ def name_key(value):
     """Alias key for lookup. Keep plus signs so numbered magic configurations stay distinct."""
     normalized = unicodedata.normalize("NFKC",str(value or "")).translate(PUNCTUATION)
     return " ".join(folded(normalized).split())
+
+
+def joined_initial(value):
+    match = re.fullmatch(r"([ÁÉÍÓÚÜÑ]) ([A-ZÁÉÍÓÚÜÑ])([a-záéíóúüñ]+(?: .+)?)",value or "")
+    return match[1]+match[2].lower()+match[3] if match else None
 
 
 def value_key(value):
@@ -94,6 +110,12 @@ def dice(value):
     if parts[3]:
         terms.append({"kind":"fixed","value":int(parts[3]+parts[4])})
     return terms
+
+
+def documented_roll(value):
+    if not isinstance(value,str):
+        return None
+    return dice(value.translate(ROLL_GLYPHS))
 
 
 def text_lines(value):
@@ -270,6 +292,84 @@ def adapt_spell(data):
     return result
 
 
+def movement(value):
+    if isinstance(value,dict):
+        source = [(MOVEMENTS.get(key),part) for key,part in value.items()]
+    elif isinstance(value,str):
+        source = [(None,part.strip()) for part in value.split(",")]
+    else:
+        return None
+    result = {}
+    hover = False
+    for mode,part in source:
+        if part is True:
+            hover = True
+            continue
+        if isinstance(part,(int,float)) and mode:
+            amount = measure(part,"ft")
+        else:
+            match = re.fullmatch(r"(?:(\w+)\s+)?(\d+(?:[.,]\d+)?|\d+\s+O)\s+(\w+)\.?(?:\s*\(([^)]+)\))?",
+                                 str(part).strip(),re.I)
+            if not match:
+                # The qualifier of a flying mode is sometimes given after a comma.
+                if part in ("planeo","hover","(planeo)","(hover)"):
+                    hover = True
+                    continue
+                return None
+            word = MOVEMENTS.get(match[1].casefold()) if match[1] else None
+            if match[1] and not word:
+                return None
+            mode = mode or word or "walk"
+            quantity = re.sub(r"\s+O$","0",match[2])
+            amount = measure(quantity,MOVEMENT_UNITS.get(match[3].casefold()))
+            if amount and match[4]:
+                amount["condition"] = match[4]
+        if not amount or mode in result:
+            return None
+        result[mode] = amount
+    if hover and "fly" in result:
+        result["fly"].setdefault("condition","planeo")
+    elif hover:
+        return None
+    return result or None
+
+
+def creature_actions(rows):
+    if not isinstance(rows,list):
+        return rows
+    result = []
+    for row in rows:
+        if not isinstance(row,dict):
+            continue
+        text = row.get("text") or row.get("desc")
+        observed = {}
+        if isinstance(text,str) and (attack := SPANISH_ATTACK.match(text)):
+            observed = {"attack_type":"melee" if attack[2].casefold()=="cuerpo a cuerpo" else "ranged",
+                        "attack_bonus":int(attack[3].replace("−","-")),"reach":attack[4]+" "+attack[5],
+                        "range_limit":measure(attack[4],MOVEMENT_UNITS[attack[5].casefold()]),"targets":attack[6]}
+            hit = SPANISH_HIT.match(text[attack.end():])
+            if hit and (effect := damage_effect(hit[1].translate(ROLL_GLYPHS),hit[2])):
+                observed["effects"] = [effect]
+                start = attack.end()+hit.start(1)
+                end = attack.end()+hit.end(1)
+                observed["text"] = text[:start]+hit[1].translate(ROLL_GLYPHS)+text[end:]
+        result.append(row | observed)
+    return result
+
+
+def creature_traits(rows, has_actions):
+    if not isinstance(rows,list) or not has_actions:
+        return rows
+    result = []
+    for row in rows:
+        if isinstance(row,dict) and isinstance(text := row.get("text"),str):
+            ending = re.search(r"[.!?]\s+([\w\s]+)$",text)
+            if ending and re.sub(r"\s+","",ending[1]).casefold() in ("acciones","acclones"):
+                row = row | {"text":text[:ending.start(1)].rstrip()}
+        result.append(row)
+    return result
+
+
 def adapt_creature(data):
     abilities = {}
     for key in ABILITIES:
@@ -282,23 +382,31 @@ def adapt_creature(data):
     armor = data.get("armor_class")
     if isinstance(armor,list) and armor and isinstance(armor[0],dict):
         armor = armor[0].get("value")
+    size = label(data.get("size"))
+    creature_type = label(data.get("type"))
+    speed = data.get("speed") or data.get("speed_text") or {
+        key:data[key] for key in ("walk","fly","climb","swim","burrow") if key in data}
+    structured = movement(speed)
+    subtype = label(data.get("subtype"))
+    if size and (match := re.fullmatch(r"(.+?)\s+"+re.escape(size)+r"(?:\s+\(([^)]+)\))?",creature_type,re.I)):
+        creature_type,subtype = match[1],subtype or match[2]
     result = {
-        "size":label(data.get("size")),"creature_type":label(data.get("type")),"alignment":label(data.get("alignment")),
+        "size":size,"creature_type":creature_type,"subtype":subtype,"alignment":label(data.get("alignment")),
         "armor_class":bounded_integer(armor,0,1000),"hit_points":bounded_integer(data.get("hit_points"),0,10000),
-        "hit_dice":dice(data.get("hit_points_roll") or data.get("hit_dice")),"abilities":abilities,
+        "hit_dice":documented_roll(data.get("hit_points_roll") or data.get("hit_dice")),"abilities":abilities,
         "challenge":numeric(data.get("challenge_rating")),"xp":data.get("xp"),"proficiency":data.get("proficiency_bonus"),
-        "speed":data.get("speed") or data.get("speed_text") or (
-            {key:data[key] for key in ("walk","fly","climb","swim","burrow") if key in data}
-        ),"speed_text":data.get("speed_text"),
+        "speed":structured or speed,
         "senses":data.get("senses_text") or data.get("senses"),"languages":data.get("languages"),
         "skills":data.get("skills_text") or data.get("proficiencies"),"saving_throws":data.get("saving_throws_text"),
         "resistances":data.get("damage_resistances") or data.get("damage_resistances_text"),
         "immunities":data.get("damage_immunities") or data.get("damage_immunities_text"),
         "vulnerabilities":data.get("damage_vulnerabilities") or data.get("damage_vulnerabilities_text"),
         "conditions":data.get("condition_immunities") or data.get("condition_immunities_text"),
-        "traits":data.get("special_abilities") or data.get("traits"),"actions":data.get("actions"),
-        "reactions":data.get("reactions"),"bonus_actions":data.get("bonus_actions"),
-        "legendary_actions":data.get("legendary_actions"),
+        "traits":creature_traits(data.get("special_abilities") or data.get("traits"),bool(data.get("actions"))),
+        "actions":creature_actions(data.get("actions")),
+        "reactions":creature_actions(data.get("reactions")),"bonus_actions":creature_actions(data.get("bonus_actions")),
+        "legendary_actions":creature_actions(data.get("legendary_actions")),
+        "spellcasting":data.get("spellcasting"),
         "lair":data.get("lair_actions"),"regional_effects":data.get("regional_effects"),
     }
     return result

@@ -139,7 +139,7 @@ class StudioEditorTests(unittest.TestCase):
         self.assertEqual(now["data"],original["data"])
         self.assertEqual(now["version"],original["version"])
         with migrated.connection() as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],2)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],3)
             self.assertEqual(list(db.execute("PRAGMA foreign_key_check")),[])
             self.assertEqual(db.execute("SELECT english FROM current_glossary").fetchone()[0],"Ward")
 

@@ -177,7 +177,7 @@ class Handler(BaseHTTPRequestHandler):
         studio = self.studio
         catalog = studio.catalog
         revision = q.get("revision") or REVISION
-        if route in ("/","/app.js","/editor.js","/reading.js","/unified.js","/style.css","/icons.svg"):
+        if route in ("/","/app.js","/editor.js","/reading.js","/unified.js","/administration.js","/style.css","/icons.svg"):
             path = STATIC/("index.html" if route=="/" else route.removeprefix("/"))
             self.reply(path.read_bytes(),mimetypes.guess_type(path)[0] or "application/octet-stream")
             return
@@ -212,7 +212,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/classes":lambda:class_coverage(catalog,revision),
             "/api/studio/catalog":lambda:studio.editor.catalogue(revision,q),
             "/api/studio/sheet":lambda:studio.editor.sheet(revision,q.get("ref"),q.get("edition"),q.get("version"),
-                                                           q.get("display")=="compact"),
+                                                           q.get("display")=="compact",q.get("work_version")),
             "/api/studio/sheet-links":lambda:studio.editor.sheet_links(revision,q.get("ref"),q.get("edition"),q.get("kinds")),
             "/api/studio/review":lambda:studio.editor.review(revision,q.get("id")),
             "/api/studio/normalizations":lambda:studio.editor.normalizations(revision,q),
@@ -234,6 +234,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/audit":lambda:studio.jobs.start(payload.get("revision"),payload.get("mode")),
             "/api/cancel":lambda:studio.jobs.cancel(payload.get("id")),
             "/api/studio/sheet":lambda:studio.editor.save(payload),
+            "/api/studio/effective":lambda:studio.editor.save_effective(payload),
             "/api/studio/impact":lambda:studio.editor.impact(payload),
             "/api/studio/relation":lambda:studio.editor.relate(payload),
             "/api/studio/review":lambda:studio.editor.resolve(payload),

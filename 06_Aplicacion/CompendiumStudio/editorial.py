@@ -4,7 +4,9 @@ from collections import Counter, defaultdict
 from functools import lru_cache
 
 from .model import BOOKS, Invalid, number
-from .reconcile_fields import CORE, name_key, project
+from .effective import catalogue_names
+from .catalog import challenge_filter
+from .reconcile_fields import CORE, name_key, numeric, project
 
 
 PRIMARY_KINDS = {"entity","partial","revision"}
@@ -50,7 +52,7 @@ def _row(candidate, state, reason, anchor, issues):
             "canonical_id":candidate["canonical_id"],"origin_version_id":candidate["origin_version_id"],
             "state":state,"reason":reason,"independent_matches":anchor,"has_issues":bool(issues),
             "critical":issues.get("critical",0),"type":"candidate","name_en":None,
-            "level":candidate["fields"].get("level")}
+            "level":candidate["fields"].get("level"),"challenge":candidate["fields"].get("challenge_rating")}
 
 
 def inventory(catalog,revision):
@@ -130,7 +132,12 @@ class Editorial:
         # Merge lightweight references first. Only the selected page needs record metadata.
         query = dict(filters,studio="yes")
         query.pop("scope",None)
-        sources,columns,criteria,params,_ = self.catalog.canonical_query(query)
+        with self.workspace.connection() as work:
+            names = catalogue_names(work,revision)
+        key = name_key(query.get("q"))
+        matched = [identifier for identifier,labels in names.items()
+                   if key and any(key in name_key(name) for name in labels)]
+        sources,columns,criteria,params,_ = self.catalog.canonical_query(query,matched)
         if state=="reviewed":
             criteria.append("""c.id IN (SELECT r.canonical_id FROM canonical_record r
                 JOIN entity_version v ON v.id=r.version_id WHERE r.active AND v.review='contrasted')""")
@@ -150,13 +157,16 @@ class Editorial:
         offset = (page-1)*limit
         with self.catalog.connection() as db:
             total = db.execute(f"SELECT count(*) FROM {sources}{where}",params).fetchone()[0]
-            keys = db.execute(f"""WITH entries(type,id,name) AS (
-                    SELECT 'canonical',c.id,coalesce(c.name_es,c.name_en,c.id) FROM {sources}{where}
+            rename = json.dumps({identifier:es or en for identifier,(es,en) in names.items()},ensure_ascii=False)
+            keys = db.execute(f"""WITH names(id,name) AS (SELECT key,value FROM json_each(?)),
+                entries(type,id,name) AS (
+                    SELECT 'canonical',c.id,coalesce((SELECT name FROM names WHERE id=c.id),c.name_es,c.name_en,c.id)
+                    FROM {sources}{where}
                     UNION ALL SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]'),json_extract(value,'$[2]')
                     FROM json_each(?))
                 SELECT type,id FROM entries
                 ORDER BY name_key(name) {direction},type {direction},id {direction} LIMIT ? OFFSET ?""",
-                              [*params,references,limit,offset]).fetchall()
+                              [rename,*params,references,limit,offset]).fetchall()
             identifiers = [key["id"] for key in keys if key["type"]=="canonical"]
             if identifiers:
                 placeholders = ",".join("?" for _ in identifiers)
@@ -192,9 +202,11 @@ class Editorial:
         limit = number(filters.get("limit",25),1,100,"El tamaño de página")
         category,query,manual = filters.get("category"),name_key(filters.get("q")),filters.get("manual")
         level = number(filters["level"],0,20,"El nivel") if filters.get("level") not in ("",None) else None
+        challenge = challenge_filter(filters)
         candidates = [row for row in self.index(revision)["candidates"]
                       if (not category or row["category"]==category) and (not manual or row["source_id"]==manual)
-                      and (not query or query in name_key(row["name"])) and (level is None or level==row["level"])]
+                      and (not query or query in name_key(row["name"])) and (level is None or level==row["level"])
+                      and (challenge is None or numeric(row["challenge"])==challenge)]
         if state=="documentary":
             visible = candidates
         elif state in ("all","pending","issues"):
@@ -206,6 +218,8 @@ class Editorial:
         drafts = self._drafts(filters,state) if not manual else []
         if level is not None:
             drafts = [row for row in drafts if row.get("level")==level]
+        if challenge is not None:
+            drafts = [row for row in drafts if numeric((row.get("profile") or {}).get("challenge"))==challenge]
         local_rows = [*visible,*drafts]
         if state in ("drafts","homebrew","archived","variants","documentary"):
             total = 0

@@ -6,7 +6,16 @@ from contextlib import contextmanager
 from functools import lru_cache
 
 from .model import ROOT, Conflict, Invalid, Missing, folded, literal_like, number
-from .reconcile_fields import name_key
+from .reconcile_fields import joined_initial, name_key, numeric
+
+
+def challenge_filter(filters):
+    if filters.get("challenge") in ("",None):
+        return None
+    value = numeric(filters["challenge"])
+    if value is None or not 0<=value<=30:
+        raise Invalid("Selecciona un valor de desafío válido.")
+    return value
 
 
 def unpack(row, *keys):
@@ -28,6 +37,7 @@ class Catalog:
             db.row_factory = sqlite3.Row
             db.create_function("fold",1,folded,deterministic=True)
             db.create_function("name_key",1,name_key,deterministic=True)
+            db.create_function("joined_initial",1,joined_initial,deterministic=True)
             db.execute("PRAGMA query_only=ON")
             yield db
         finally:
@@ -89,7 +99,7 @@ class Catalog:
             return {"total":total,"page":page,"limit":limit,"rows":[dict(row) for row in rows]}
 
     @staticmethod
-    def canonical_query(filters):
+    def canonical_query(filters, alternative_ids=()):
         sources = "canonical_entity c"
         criteria,params = [],[]
         language = filters.get("lang")
@@ -102,10 +112,16 @@ class Catalog:
                 conditions = [f"name_key({name}) LIKE ? ESCAPE '\\'" for name in names]
                 conditions.append("""c.id IN (SELECT l.canonical_id FROM canonical_label l
                     WHERE name_key(l.name) LIKE ? ESCAPE '\\' """+alias_language+")")
-                criteria.append("("+" OR ".join(conditions)+")")
                 params.extend([literal_like(normalized)]*(len(names)+1))
                 if alias_language:
                     params.append(language)
+                if filters.get("category")=="creature" and language!="en":
+                    conditions.append("name_key(joined_initial(c.name_es)) LIKE ? ESCAPE '\\'")
+                    params.append(literal_like(normalized))
+                if alternative_ids:
+                    conditions.append("c.id IN (SELECT value FROM json_each(?))")
+                    params.append(json.dumps(alternative_ids))
+                criteria.append("("+" OR ".join(conditions)+")")
             else:
                 criteria.append("("+" OR ".join(f"fold({name}) LIKE ? ESCAPE '\\'" for name in names)+")")
                 params.extend([literal_like(query)]*len(names))
@@ -131,6 +147,10 @@ class Catalog:
         if record_conditions:
             criteria.append("""EXISTS(SELECT 1 FROM canonical_record r LEFT JOIN spell s ON s.version_id=r.version_id
                 WHERE r.canonical_id=c.id AND r.active AND """ + " AND ".join(record_conditions) + ")")
+        if (challenge := challenge_filter(filters)) is not None:
+            criteria.append("""c.id IN (SELECT r.canonical_id FROM creature m
+                JOIN canonical_record r ON r.version_id=m.version_id WHERE r.active AND m.cr=?)""")
+            params.append(challenge)
         columns = "c.*,coalesce(c.name_es,c.name_en,c.id) AS name"
         if studio:
             columns += """,(SELECT r.source_id FROM canonical_record r WHERE r.canonical_id=c.id AND r.active

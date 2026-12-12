@@ -1,5 +1,7 @@
 # Arquitectura de Compendium Studio
 
+El esquema privado actual es 003. El historial de trabajo añade `effective_version` mediante una migración aditiva. Cada versión se vincula a la revisión documental, referencia estable y edición. Studio valida la versión actual dentro de una transacción de escritura, compone los valores de trabajo para lectura y conserva la procedencia original. Una variante personal puede resolver la base de trabajo actual y fija su versión al guardar. El historial de la variante sigue consultando ese punto fijado. El SQLite del compendio se abre en lectura.
+
 Studio usa un servidor HTTP local de Python, formularios web y SQLite. Se inicia desde Windows y se opera en un navegador de escritorio. Los scripts, estilos, iconos, archivos y datos se sirven desde la máquina local. La futura interfaz de dirección de partidas tendrá su propia entrada.
 
 | Capa | Responsabilidad |
@@ -13,7 +15,7 @@ Studio usa un servidor HTTP local de Python, formularios web y SQLite. Se inicia
 
 El catálogo lee las vistas canónicas y la revisión PDF elegida. SQLite se abre con modo de solo lectura y activa la protección de consultas. La interfaz recibe proyecciones paginadas. Cada petición de evidencia se acota al candidato y al campo. La caché conserva un número reducido de páginas renderizadas, bajo la huella del ejemplar. Un PDF cambiado exige seleccionar o reconstruir su revisión.
 
-El esquema privado de Studio, versión 1, se aplica a su propio archivo SQLite. Las migraciones 001–006 pertenecen al compendio. Los borradores tienen un ID estable y una secuencia de versiones con fecha, motivo y estado. Una restauración crea una versión nueva con los valores anteriores. La eliminación definitiva se restringe a un borrador de Studio ya descartado, sin referencias históricas, con una confirmación específica. Se conserva un evento de retirada.
+El esquema 001 inició el SQLite privado de Studio. Las migraciones 001–006 del compendio pertenecen a su propio archivo. Los borradores tienen un ID estable y una secuencia de versiones con fecha, motivo y estado. Una restauración crea una versión nueva con los valores anteriores. La eliminación definitiva se restringe a un borrador de Studio ya descartado, sin referencias históricas, con una confirmación específica. Se conserva un evento de retirada.
 
 Las decisiones son apéndices vinculados a revisión, candidato, huella, campo y referencia. El editor verifica la última decisión o versión al guardar. Una operación interrumpida retrocede dentro de SQLite. La gravedad original y la aptitud de una auditoría histórica conservan sus propios valores. El servidor escucha en loopback y exige origen y token de la sesión local para las escrituras. La API ofrece acciones de aplicación y carece de una ruta de SQL o de publicación.
 

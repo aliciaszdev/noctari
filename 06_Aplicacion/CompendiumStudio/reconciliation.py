@@ -4,11 +4,13 @@ import re
 from collections import defaultdict
 
 from .catalog import unpack
+from .creature_sections import ability_row
 from .model import REVISION, Missing, compact
-from .reconcile_fields import CORE, CREATURE, EDITOR_KEYS, SOURCES_SRD, STRUCTURED_SOURCES, name_key, project
+from .reconcile_fields import CORE, CREATURE, EDITOR_KEYS, SOURCES_SRD, STRUCTURED_SOURCES, joined_initial, name_key, project
+from .subclass_sections import observations as subclass_observations
 from .reconcile_links import for_entities
 from .reconcile_tables import (class_header, class_mechanics, documentary_progressions, page_blocks, progression,
-                               progression_value, race_traits)
+                               printed_class_features, progression_value, race_traits)
 
 
 CORE_SHARED = {"phb","srd-en","srd-es","5thsrd",*STRUCTURED_SOURCES}
@@ -251,6 +253,19 @@ def assemble(db, revision, identity, records, documents, steps, relations, names
         _offer(profiles[variant],fields,mark,rank)
     for source,field,value,mark in _chapter_fields(db,revision,identity,records,compatible_docs,steps):
         _offer(profiles[variant_key(category,source)],{field:value},mark,87)
+    if category=="subclass":
+        for source,values,mark in subclass_observations(db,revision,identity,records):
+            _offer(profiles[variant_key(category,source)],values,mark,87)
+            sources.append(mark)
+    if category in CREATURE:
+        for doc in compatible_docs:
+            variant = variant_key(category,doc["source_id"])
+            if "abilities" not in profiles[variant] and (
+                result := ability_row(db,revision,doc["source_id"],doc["physical"],doc["name"])
+            ):
+                abilities,mark = result
+                _offer(profiles[variant],{"abilities":abilities},mark,87)
+                sources.append(mark)
     for source,values,doc in _table_fields(db,revision,compatible_docs):
         _offer(profiles[variant_key(category,source)],values,source_mark(doc,revision),87)
     if steps:
@@ -259,6 +274,13 @@ def assemble(db, revision, identity, records, documents, steps, relations, names
                           if any(step["source_id"]==mark["source_id"] and step["page"]==mark["page"] for step in steps)]
             rows = progression_value(steps,variant,compatible)
             if rows:
+                if category=="class" and variant=="2014-core" and not any(row["printed_features"] for row in rows):
+                    anchors = {r["page"] for r in records if r["active"] and r["source_id"]=="phb" and r["page"]}
+                    pages = anchors | {page+1 for page in anchors}
+                    labels = printed_class_features(db,revision,pages,rows)
+                    for row,(label,citation) in zip(rows,labels):
+                        row["printed_features"] = label
+                        row["sources"].append(citation)
                 first = next(mark for item in rows for mark in item["sources"])
                 mark = first | {"kind":"progression","status":"available","method":"progression_projection"}
                 _offer(profiles[variant],{"progression":rows},mark,109)
@@ -278,6 +300,16 @@ def assemble(db, revision, identity, records, documents, steps, relations, names
                 "value":value,"sources":annotations,"method":"canonical_label","status":"available",
                 "alternatives":[],"conflict":False,"decision":"canonical_label",
             }
+    if category in CREATURE and (name := resolved.get("name_es")):
+        # A detached accented initial is only joined when another registered label corroborates it.
+        if joined := joined_initial(name["value"]):
+            row = db.execute("""SELECT l.name,l.source_id,l.version_id FROM canonical_label l
+                JOIN canonical_entity c ON l.canonical_id=c.id AND c.category=?
+                WHERE l.lang='es' AND fold(l.name)=fold(?) AND l.canonical_id<>?
+                ORDER BY l.version_id LIMIT 1""",(category,joined,identity["id"])).fetchone()
+            if row:
+                resolved["name_es"] = {**name,"value":row["name"],"sources":[*name["sources"],dict(row)],
+                    "alternatives":[{"value":name["value"],"sources":name["sources"]}],"decision":"corroborated_spacing"}
     relevant = [row for row in relations if not row["ambiguous"] and (
         category not in SEPARATE_PUBLICATIONS or selected is None or any(
             variant_key(category,mark["source_id"])==selected for mark in row["sources"]
@@ -288,7 +320,7 @@ def assemble(db, revision, identity, records, documents, steps, relations, names
     present = set(profile_fields)
     if any(row["kind"] in ("racial_trait","racial_option") for row in official) or "trait_text" in present:
         present.add("traits")
-    if any(row["kind"]=="class_feature" for row in official) or "trait_text" in present:
+    if any(row["kind"]=="class_feature" for row in official) or present & {"trait_text","subclass_levels"}:
         present.add("features")
     if any(row.get("feature_entries") or row.get("printed_features") for row in profile_fields.get("progression",[])):
         present.add("features")

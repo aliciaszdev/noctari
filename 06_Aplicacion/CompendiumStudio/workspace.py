@@ -28,7 +28,10 @@ class Workspace:
                 version = 1
             if version == 1:
                 self._apply_schema(db, Path(__file__).with_name("migrations") / "002_editor.sql")
-            elif version != 2:
+                version = 2
+            if version == 2:
+                self._apply_schema(db, Path(__file__).with_name("migrations") / "003_effective.sql")
+            elif version != 3:
                 raise Invalid("La base de Studio existente tiene un esquema desconocido.")
 
     @staticmethod

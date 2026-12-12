@@ -81,6 +81,8 @@ async function studioLibrary(container,params) {
   const sort=select("sort",[["name","Nombre A–Z"],["name_desc","Nombre Z–A"],["updated","Última modificación"]],params.get("sort")||"name");
   const perPage=select("limit",[[10,"10"],[25,"25"],[50,"50"],[100,"100"]],params.get("limit")||String(pref("library-page-size",25)));
   const level=select("level",[["","Todos"],...Array.from({length:10},(_,i)=>[String(i),i===0?"Trucos":String(i)])],params.get("level")||"");
+  const challenge=select("challenge",[["","Todos"],...[0,.125,.25,.5,...Array.from({length:30},(_,i)=>i+1)]
+    .map(value=>[String(value),challengeText(value)])],params.get("challenge")||"");
   const state=select("state",opt("Cualquier estado",{draft:"Borrador",hidden:"Oculto",archived:"Archivado",
     inactive:"Desactivado",discarded:"Descartado"}),params.get("state")||"");
   const editorial=select("status",[["all","Todas"],["reviewed","Revisadas"],["pending","Pendientes"],
@@ -95,6 +97,7 @@ async function studioLibrary(container,params) {
     fieldLabel("Orden",sort),fieldLabel("Por página",perPage));
   const contextualFilters=h("div",{class:"library-filters library-context"});
   const modeNames={working:"Catálogo",canonical:"Compendio activo",drafts:"Borradores locales"};
+  if(administrationCategories.has(category)&&view!=="canonical")delete modeNames.canonical;
   if(view==="documentary")modeNames.documentary="Expedientes documentales";
   const tabs=makeTabs(Object.entries(modeNames),view,key=>{view=key;drawTabs();refresh(1,true);});
   const tabsHost=h("div",{class:"library-tabs"},tabs);
@@ -107,10 +110,11 @@ async function studioLibrary(container,params) {
   const context=h("p",{class:"meta library-context"});
   function drawTabs() {
     tabsHost.replaceChildren(makeTabs(Object.entries(modeNames),view,key=>{view=key;drawTabs();refresh(1,true);}));
-    context.textContent=descriptions[view];
+    context.textContent=view==="working"&&category==="creature"?"Busca criaturas por nombre y filtra por valor de desafío.":descriptions[view];
     contextualFilters.replaceChildren(...[
       view!=="drafts" && fieldLabel("Manual",source),
       ["working","canonical","documentary"].includes(view) && category==="spell" && fieldLabel("Nivel",level),
+      ["working","canonical"].includes(view) && category==="creature" && fieldLabel("Desafío",challenge),
       view==="working" && fieldLabel("Estado editorial",editorial),
       view==="drafts" && fieldLabel("Estado",state),
       view==="drafts" && params.get("view")==="drafts" && h("span",{class:"meta"},"Solo contenido personal"),
@@ -123,7 +127,7 @@ async function studioLibrary(container,params) {
   const dataLabels={
     weapon:["Daño","Propiedades","Precio","Peso"],armor:["CA base","Categoría","Precio","Peso"],
     shield:["Bonificador de CA","Precio","Peso"],spell:["Nivel","Escuela","Concentración","Ritual"],
-    creature:["Desafío","CA","PG"],class:["Dado de golpe"],subclass:["Nivel de acceso"],
+    creature:["Tipo","Tamaño","Desafío","CA","PG"],class:["Dado de golpe"],subclass:["Nivel de acceso"],
   };
   function summaryCells(row) {
     const p=row.profile||{};
@@ -133,25 +137,33 @@ async function studioLibrary(container,params) {
       armor:[p.base_ac,p.armor_category&&armorChoices[p.armor_category],measureText(p.cost,vocab("currencies")),measureText(p.weight,vocab("units"))],
       shield:[p.ac_bonus,measureText(p.cost,vocab("currencies")),measureText(p.weight,vocab("units"))],
       spell:[row.level===0?"Truco":row.level,vocab("schools")[p.school],triText(p.concentration),triText(p.ritual)],
-      creature:[p.challenge,p.armor_class,p.hit_points],class:[p.hit_die?"d"+p.hit_die:null],subclass:[row.level],
+      creature:[taxonomyName("creature_type",p.creature_type),taxonomyName("size",p.size),
+        p.challenge==null?null:challengeText(p.challenge),p.armor_class,p.hit_points],
+      class:[p.hit_die?"d"+p.hit_die:null],subclass:[row.level],
     };
     return (details[category]||[]).map(value=>value===""||value===undefined ? null : value);
   }
   function rowTable(rows) {
-    const columns=["Nombre",...(!category?["Categoría"]:[]),...(dataLabels[category]||[]),"Procedencia","Estado",""];
+    const bestiary=category==="creature"&&view!=="documentary";
+    const columns=["Nombre",...(!category?["Categoría"]:[]),...(dataLabels[category]||[]),
+      ...(!bestiary?["Procedencia"]:[]),"Estado","Acciones"];
     return table(columns,rows.map(row=>{
       const ref=viewReference(row,view);
       const candidate=row.type==="candidate", privateRow=row.type==="draft"||view==="drafts";
-      const name=sheetLink(ref,h("span",{},row.name,row.name_en&&row.name_en!==row.name?smaller(row.name_en):null),{},"row-link");
+      const hint=row.edition_hint?book(row.edition_hint):row.name_en;
+      const name=sheetLink(ref,h("span",{},row.name,hint&&hint!==row.name?smaller(hint):null),{},"row-link");
       const dossier=candidate&&["ambiguous","expediente","unlinked"].includes(row.state);
       const editorialState={proposal:"Propuesta documental",ambiguous:"Identidad por resolver",expediente:"Expediente",
         linked:"Vinculado",unlinked:"Por identificar"};
       return [name,...(!category?[cat(row.category)]:[]),...summaryCells(row),
-        privateRow?label(row.scope):row.source_id?book(row.source_id):"Compendio",
+        ...(!bestiary?[privateRow?label(row.scope):row.source_id?book(row.source_id):"Compendio"]:[]),
         privateRow?(row.profile?.editorial==="approve"?chip("Aprobado localmente","good"):status(row.state)):
-          candidate?chip(editorialState[row.state],row.has_issues?"warning":""):
+          candidate?chip(bestiary&&row.state==="proposal"?"En revisión":editorialState[row.state],row.has_issues?"warning":""):
+          bestiary?row.blocked?chip("Incidencia crítica","warning"):row.completion?.state==="complete"?null:chip("Ficha parcial"):
           view==="documentary"?status(row.status):row.configuration?chip("Configuración"):chip(readingStates[row.completion?.state]||"Identidad"),
         dossier?link("expediente","Revisar",{id:row.id,revision:ui.revision},"text-button"):
+          candidate&&administrationCategories.has(row.category)?
+            link("cotejo","Cotejar",{id:row.id,revision:ui.revision},"text-button"):
           row.configuration?sheetLink(ref,"Comparar",{},"text-button"):sheetLink(ref,"Editar",{mode:"edit"},"text-button")];
     }),category?cat(category):"Fichas");
   }
@@ -162,6 +174,7 @@ async function studioLibrary(container,params) {
       const filters={view,revision:ui.revision,category,q:query.value.trim(),sort:sort.value,limit:perPage.value,page};
       if(view==="drafts")Object.assign(filters,{state:state.value,scope:params.get("view")==="drafts"?"homebrew":""});
       else Object.assign(filters,{manual:source.value,level:category==="spell"?level.value:"",
+        challenge:category==="creature"?challenge.value:undefined,
         status:view==="working"?editorial.value:undefined,
         variants:view==="canonical"&&["weapon","armor","shield"].includes(category)?variants.value:undefined});
       if(updateRoute&&container.isConnected){
@@ -176,6 +189,8 @@ async function studioLibrary(container,params) {
       const counts=data.counts;
       const options=data.configurations;
       output.replaceChildren(...[
+        counts&&category==="creature"&&view!=="documentary"?h("p",{class:"catalogue-counts meta",role:"status"},
+          count(data.total)+" criaturas"+(counts.proposals?" · "+count(counts.proposals)+" en revisión":"")):
         counts&&h("p",{class:"catalogue-counts meta",role:"status"},count(counts.canonical)+" identidades · "+
           count(counts.proposals)+" propuestas · "+count(counts.pending)+" por identificar · "+
           count(counts.drafts)+" locales · "+count(counts.dossiers)+" expedientes"),
@@ -189,13 +204,14 @@ async function studioLibrary(container,params) {
     } finally { if(ticket===serial)output.setAttribute("aria-busy","false"); }
   }
   query.addEventListener("input",()=>{clearTimeout(timer);timer=setTimeout(()=>refresh(1,true),180);});
-  for(const field of [source,sort,perPage,level,state,variants,editorial])field.addEventListener("change",()=>{
+  for(const field of [source,sort,perPage,level,challenge,state,variants,editorial])field.addEventListener("change",()=>{
     remember("library-page-size",Number(perPage.value));refresh(1,true);
   });
   const title=category?cat(category):params.get("view")==="drafts"?"Homebrew":"Biblioteca";
   const create=category ? link("ficha",entityNames[category]||"Nueva ficha",{category,mode:"edit"},"primary button") :
     link("ficha","Nueva ficha",{mode:"edit"},"primary button");
-  container.append(heading(title,null,[create]),tabsHost,context,
+  if(category==="creature")container.classList.add("bestiary");
+  container.append(heading(title,category==="creature"?"Consulta estadísticas, rasgos y acciones.":null,[create]),tabsHost,context,
     h("div",{class:"library-controls"},visibleFilters,contextualFilters),output);
   drawTabs();
   await refresh(Number(params.get("page")||1));
@@ -490,7 +506,7 @@ function relationEditor(category,reference,onQueue) {
   return section;
 }
 
-function typedForm(initial,category,reference,onSave,onImpact=null,section=null,returnLink=null) {
+function typedForm(initial,category,reference,onSave,onImpact=null,section=null,returnLink=null,direct=false) {
   const fields={...initial.fields};
   const data=structuredClone(fields.studio_profile||{});
   const queue=[];
@@ -551,8 +567,8 @@ function typedForm(initial,category,reference,onSave,onImpact=null,section=null,
     getters.push(()=>{if(value.value==="")delete data[key];else data[key]={amount:Number(value.value),unit:unit.value};});
     return area;
   }
-  function repeat(body,key,title,build,legacy=[]) {
-    const widget=repeatEditor(title,data[key]??legacy,build,changed,{addTitle:"Añadir"});
+  function repeat(body,key,title,build,legacy=[],options={}) {
+    const widget=repeatEditor(title,data[key]??legacy,build,changed,{addTitle:"Añadir",...options});
     body.append(widget.element);
     getters.push(()=>{data[key]=widget.get();});
   }
@@ -639,9 +655,13 @@ function typedForm(initial,category,reference,onSave,onImpact=null,section=null,
   if(category==="creature"||category==="npc"){
     function taxonomy(key,title,library,raw){
       const options=ruleChoices(library);
-      const fallback=Object.entries(options).find(([,label])=>String(label).toLowerCase()===String(raw).toLowerCase())?.[0];
-      selection(details,data,key,title,options,fallback);
-      if(raw&&!fallback&&!data[key])details.append(h("small",{class:"meta"},"Según la fuente · "+String(raw)));
+      const observed=data[key]||raw;
+      const guess=String(observed||"").toLowerCase().replaceAll(" ","-");
+      const selected=Object.hasOwn(options,observed)?observed:Object.hasOwn(options,library+":"+guess)?library+":"+guess:
+        Object.entries(options).find(([,label])=>String(label).toLowerCase()===String(observed).toLowerCase())?.[0];
+      const field=select("",opt("Sin especificar",options),selected||"");
+      details.append(fieldLabel(title,field));
+      getters.push(()=>{if(field.value!==(selected||""))data[key]=field.value||undefined;});
     }
     taxonomy("size","Tamaño","size",fields.size);
     taxonomy("creature_type","Tipo","creature_type",fields.type);
@@ -685,20 +705,51 @@ function typedForm(initial,category,reference,onSave,onImpact=null,section=null,
       data.hit_dice=hitDice.get();
     });
     const movement=grid(tab("movement","Movimiento y sentidos"));
-    text(movement,data,"speed_text","Movimiento documentado",fields.speed_text,true);
+    movement.classList.add("movement-edit");
+    const speeds=typeof data.speed==="object"&&data.speed?data.speed:{};
+    const movementControls=Object.entries(movementNames).map(([key,title])=>{
+      const observed=speeds[key]||{};
+      const amount=numberInput(observed.amount,0,10000,"any");
+      const unit=select("",[["ft","Pies"],["m","Metros"]],observed.unit||"ft");
+      const condition=input("",observed.condition||"");
+      movement.append(h("fieldset",{class:"measure-editor"},h("legend",{},title),h("div",{class:"movement-row"},
+        fieldLabel("Distancia",amount),fieldLabel("Unidad",unit),fieldLabel("Condición o restricción",condition))));
+      return {key,amount,unit,condition};
+    });
+    getters.push(()=>{
+      if(typeof data.speed==="object"||movementControls.some(row=>row.amount.value!==""))
+        data.speed=Object.fromEntries(movementControls.filter(row=>row.amount.value!=="").map(row=>
+          [row.key,nonempty({amount:Number(row.amount.value),unit:row.unit.value,condition:row.condition.value.trim()})]));
+    });
+    if(typeof data.speed==="string")movement.append(h("p",{class:"meta"},data.speed));
     text(movement,data,"senses","Sentidos",fields.senses_text);
     text(movement,data,"languages","Idiomas",fields.languages);
     text(movement,data,"skills","Habilidades",fields.skills_text);
     text(movement,data,"saving_throws","Salvaciones",fields.saving_throws_text);
     const traits=tab("traits","Rasgos y acciones");
     for(const [key,title,legacy] of [["traits","Rasgos",fields.special_abilities],["actions","Acciones",fields.actions],
-      ["reactions","Reacciones",fields.reactions],["legendary_actions","Acciones legendarias",fields.legendary_actions]]){
+      ["bonus_actions","Acciones adicionales",fields.bonus_actions],["reactions","Reacciones",fields.reactions],
+      ["legendary_actions","Acciones especiales",fields.legendary_actions]]){
       repeat(traits,key,title,row=>{
+        const id=row.id||freshId();
         const name=input("",row.name||"");
-        const description=h("textarea",{value:row.text||""});
-        return {element:h("div",{class:"form-grid"},fieldLabel("Nombre",name),fieldLabel("Descripción",description,true)),
-          get:()=>({...row,id:row.id||freshId(),name:name.value,text:description.value})};
-      },Array.isArray(legacy)?legacy:[]);
+        const description=h("textarea",{value:row.text||[row.desc].flat().filter(Boolean).join("\n")});
+        const heading=h("div",{class:"form-grid"},fieldLabel("Nombre",name),fieldLabel("Descripción",description,true));
+        if(key==="traits")return {element:heading,get:()=>({...row,id,name:name.value,text:description.value})};
+        const kind=select("",opt("Sin especificar",{melee:"Cuerpo a cuerpo",ranged:"A distancia",spell:"Conjuro",
+          saving_throw:"Salvación",other:"Otra acción"}),row.attack_type||"");
+        const attack=numberInput(row.attack_bonus,-30,30);
+        const details=[["reach","Alcance"],["targets","Objetivos"],["save","Tirada de salvación"],["uses","Recursos y usos"],
+          ["recharge","Recarga"],["frequency","Frecuencia"],["restrictions","Restricciones"]]
+          .map(([field,label])=>({field,label,control:input("",typeof row[field]==="string"?row[field]:"")}));
+        const effects=effectsEditor(row.effects||[],changed,"damage");
+        const action=h("details",{},h("summary",{},"Ataque, daño y condiciones"),h("div",{class:"form-grid"},
+          fieldLabel("Tipo de ataque",kind),fieldLabel("Bonificador al ataque",attack),
+          details.map(item=>fieldLabel(item.label,item.control))),effects.element);
+        return {element:h("div",{class:"stack"},heading,action),get:()=>({...row,id,name:name.value,text:description.value,
+          attack_type:kind.value,attack_bonus:readNumber(attack),effects:effects.get(),
+          ...Object.fromEntries(details.map(({field,control})=>[field,control.value||row[field]]))})};
+      },Array.isArray(legacy)?legacy:[],{reorder:true,duplicate:true});
     }
     const defense=tab("resistances","Resistencias e inmunidades");
     repeat(defense,"resistances","Defensas frente al daño",row=>{
@@ -721,9 +772,24 @@ function typedForm(initial,category,reference,onSave,onImpact=null,section=null,
         prepared:"Conjuros preparados",pact:"Magia de pacto",custom:"Regla especial"});
     }
     if(category==="subclass")amount(details,fields,"level","Nivel de acceso",1,20);
-    const progression=progressionEditor(data.progression||[],changed);
-    tab("progression","Progresión").append(progression.element);
-    getters.push(()=>{data.progression=progression.get();});
+    const body=tab("progression","Progresión");
+    if(category==="subclass"&&Array.isArray(data.subclass_levels)){
+      repeat(body,"subclass_levels","Adquisición de rasgos",row=>{
+        const level=numberInput(row.level,1,20);
+        const features=repeatEditor("Rasgos",row.features||[],feature=>{
+          const name=input("",feature.name||"");
+          const description=h("textarea",{value:feature.text||""});
+          return {element:h("div",{class:"form-grid"},fieldLabel("Nombre",name),fieldLabel("Descripción",description,true)),
+            get:()=>({...feature,name:name.value.trim(),text:description.value.trim()})};
+        },changed,{addTitle:"Añadir rasgo",reorder:true});
+        return {element:h("div",{class:"stack"},fieldLabel("Nivel",level),features.element),
+          get:()=>({level:readNumber(level),features:features.get()})};
+      },[],{addTitle:"Añadir nivel"});
+    }else{
+      const progression=progressionEditor(data.progression||[],changed);
+      body.append(progression.element);
+      getters.push(()=>{data.progression=progression.get();});
+    }
   }
   if(category==="table"){
     const tableTab=grid(tab("table","Tabla"));
@@ -787,10 +853,28 @@ function typedForm(initial,category,reference,onSave,onImpact=null,section=null,
   keyboardTabs(menu,switchTab);
   nav.append(menu);
   switchTab(tabs.has(section)?section:section?"description":"general");
-  const submit=h("button",{type:"submit",class:"primary"},"Guardar borrador");
+  const submit=h("button",{type:"submit",class:"primary"},direct?"Guardar cambios":"Guardar borrador");
   function formValues(){
     for(const apply of getters)apply();
     return {name_es:nameEs.value.trim(),name_en:nameEn.value.trim(),fields:{...fields,studio_profile:data}};
+  }
+  const controlsAtStart=direct?structuredClone(formValues()):null;
+  function editedValues(){
+    const submitted=formValues();
+    if(!controlsAtStart)return submitted;
+    function keepUntouched(published,start,changed){
+      const result={...published};
+      for(const field of new Set([...Object.keys(start),...Object.keys(changed)])){
+        if(JSON.stringify(start[field])===JSON.stringify(changed[field]))continue;
+        if(changed[field]===undefined)delete result[field];
+        else result[field]=changed[field];
+      }
+      return result;
+    }
+    const fields=keepUntouched(initial.fields,controlsAtStart.fields,submitted.fields);
+    fields.studio_profile=keepUntouched(initial.fields.studio_profile||{},
+      controlsAtStart.fields.studio_profile||{},submitted.fields.studio_profile||{});
+    return {...submitted,fields};
   }
   form.addEventListener("submit",async event=>{
     event.preventDefault();
@@ -800,7 +884,7 @@ function typedForm(initial,category,reference,onSave,onImpact=null,section=null,
       messages.append(notice("Escribe un nombre antes de guardar."));return;
     }
     submit.disabled=true;
-    try {await onSave(formValues(),queue);}
+    try {await onSave(editedValues(),queue);}
     catch(error){messages.append(notice(error.message));messages.scrollIntoView({block:"nearest"});}
     finally {submit.disabled=false;}
   });
@@ -810,7 +894,7 @@ function typedForm(initial,category,reference,onSave,onImpact=null,section=null,
   },true);
   form.append(nav,...[...tabs.values()].map(item=>item.body),messages,h("div",{class:"editor-footer"},
     submit,onImpact&&act("Previsualizar impacto",async()=>{
-      const impact=await onImpact(formValues());
+      const impact=await onImpact(editedValues());
       messages.replaceChildren(h("h3",{},"Variantes afectadas"),impact.variants.length?bodyList(impact.variants.map(row=>
         row.name+" · "+row.changes.map(field=>unifiedLabels[field.field]||field.field).join(", "))):
         h("p",{},"Las variantes personales conservan sus valores con estos cambios."));
@@ -885,29 +969,41 @@ async function studioSheet(container,params) {
     return;
   }
   const loaded=reference?await request("/api/studio/sheet",{revision:ui.revision,ref:reference,edition,
-    version:params.get("version"),display:mode==="read"?"compact":undefined}):
+    version:params.get("version"),work_version:params.get("work_version"),display:mode==="read"?"compact":undefined}):
     {category:params.get("category"),data:{name_es:"",name_en:"",fields:{}}};
   const {category,data,draft,provenance}=loaded;
   if(!ui.info.categories[category])throw new Error("Selecciona una categoría de la biblioteca.");
   const editing=mode==="edit"||mode==="variant"||mode==="duplicate"||!reference;
+  const direct=Boolean(loaded.work&&mode==="edit");
+  const administration=administrationCategories.has(category)&&Boolean(loaded.unified||loaded.configuration);
   const scope=mode==="variant"?"variant":mode==="duplicate"?"homebrew":draft?.scope||(reference?"proposal":"homebrew");
   const sourceRef=loaded.configuration?loaded.base_ref:reference;
-  if(reference&&mode==="edit"&&!draft){
+  if(reference&&mode==="edit"&&!draft&&!direct){
     const existing=loaded.drafts?.find(item=>item.scope==="proposal"&&(item.edition||null)===edition);
     if(existing){history.replaceState(null,"",href("ficha",{ref:"draft:"+existing.id,mode:"edit",tab}));return render();}
   }
   const lookup=h("a",{class:"text-button",href:libraryOrigins.get(category)||
     href("fichas",{category,view:draft?"drafts":undefined})},cat(category));
   const title=data.name_es||data.name_en||entityNames[category]||"Nueva ficha";
-  const subtitle=[cat(category),draft?label(draft.scope):sourceRef?label(provenance?.status||"documented"):"Homebrew"].join(" · ");
+  const facts=loaded.unified?.fields||{};
+  const subtitle=administration?[
+    category==="creature"?creatureType(facts):
+      category==="weapon"?[weaponChoices[facts.weapon_category?.value],weaponKinds[facts.weapon_kind?.value]].filter(Boolean).join(" · "):
+      category==="class"&&facts.hit_die?"Dado de golpe d"+facts.hit_die.value:null,
+    loaded.unified?.parent_link?sheetLink(loaded.unified.parent_link.ref,loaded.unified.parent_link.name):null,
+  ].filter(Boolean).flatMap((piece,index)=>index?[" · ",piece]:[piece]):
+    [cat(category),draft?label(draft.scope):sourceRef?label(provenance?.status||"documented"):"Homebrew"].join(" · ");
   const buttons=[];
   if(reference&&editing)buttons.push(sheetLink(reference,"Volver a la ficha",{edition,tab},"button"));
-  const editable=reference&&!loaded.configuration&&!loaded.historical_version&&(!draft||["draft","hidden"].includes(draft.state));
+  const documentary=reference?.startsWith("candidate:")&&administrationCategories.has(category);
+  const editable=reference&&!documentary&&!loaded.configuration&&!loaded.historical_version&&loaded.work?.selected==null&&
+    (!draft||["draft","hidden"].includes(draft.state));
   if(reference&&!editing){
     if(editable)buttons.push(sheetLink(reference,"Editar",{mode:"edit",edition,tab},"primary button"));
     if(!loaded.configuration)buttons.push(sheetLink(reference,"Duplicar",{mode:"duplicate",edition},"button"));
     if(!loaded.historical_version)buttons.push(sheetLink(reference,"Crear variante",{mode:"variant",edition},"button"));
   }
+  if(administration)container.classList.add("administration");
   container.append(h("div",{class:"sheet-origin"},lookup),heading(title,subtitle,buttons));
   if(editing){
     if(draft&&mode==="edit"&&!["draft","hidden"].includes(draft.state)){
@@ -917,7 +1013,28 @@ async function studioSheet(container,params) {
       container.append(notice("Esta categoría admite nombre, descripción, traducciones y los campos disponibles en cada pestaña."));
     const initial=mode==="duplicate"?{...data,name_es:title+" (copia)"}:data;
     const editingDraft=draft&&mode==="edit";
-    container.append(typedForm(initial,category,editingDraft?reference:null,async(values,links)=>{
+    container.append(typedForm(initial,category,editingDraft||direct?reference:null,async(values,links)=>{
+      if(direct){
+        if(loaded.work.selected!==null)throw new Error("Abre la versión actual para editar la ficha.");
+        const abilitiesChanged=JSON.stringify(values.fields.studio_profile?.abilities)!==
+          JSON.stringify(data.fields.studio_profile?.abilities);
+        if(abilitiesChanged&&loaded.unified?.fields.abilities?.status==="blocked"&&
+           !await confirmChange("Guardar la característica de trabajo","La incidencia de la publicación seguirá visible."))return;
+        if(JSON.stringify(values.fields)!==JSON.stringify(data.fields)){
+          const impact=await request("/api/studio/impact",{},{
+            ref:reference,data:values,edition,revision:ui.revision,
+          });
+          if(impact.variants.length&&!await confirmChange("Guardar cambios con variantes",
+            "Los campos heredados se actualizarán en "+impact.variants.length+" variantes personales."))return;
+        }
+        await request("/api/studio/effective",{},{
+          ref:reference,data:values,links,edition,revision:ui.revision,version:loaded.work.version,
+        });
+        ui.dirty=false;
+        notify("Cambios guardados.");
+        location.hash=href("ficha",{ref:reference,edition,tab});
+        return;
+      }
       const saved=await request("/api/studio/sheet",{},{
         id:editingDraft?draft.id:undefined,version:editingDraft?draft.version:undefined,
         scope,category,source_ref:editingDraft?undefined:sourceRef,data:values,links,edition,revision:ui.revision,
@@ -928,10 +1045,11 @@ async function studioSheet(container,params) {
       if(location.hash===destination)await render();else location.hash=destination;
     },reference&&!loaded.configuration?values=>request("/api/studio/impact",{},{
       ref:sourceRef,data:values,edition,revision:ui.revision,
-    }):null,editModule[tab],reference?href("ficha",{ref:reference,edition,tab}):null));
+    }):null,category==="subclass"&&tab==="traits"?"progression":editModule[tab],
+    reference?href("ficha",{ref:reference,edition,tab}):null,direct));
     return;
   }
-  if(data.name_en&&data.name_en!==title)container.append(h("p",{class:"sheet-subtitle"},data.name_en));
+  if(!administration&&data.name_en&&data.name_en!==title)container.append(h("p",{class:"sheet-subtitle"},data.name_en));
   if(loaded.configuration){container.append(variantComparison(loaded));return;}
   function compareVariant(){
     if(!loaded.changes||!draft)return null;
@@ -971,6 +1089,7 @@ async function studioReview(container,params) {
   frame.style.setProperty("--viewer",(pref("split",108)/100)+"fr");
   const actions=[
     sheetLink(reference,"Volver a la ficha",{},"button"),
+    administrationCategories.has(record.category)?sheetLink(reference,"Preparar propuesta documental",{mode:"edit"},"button"):null,
     link("expediente","Expediente avanzado",sourceParameters(source),"button"),
   ];
   async function evidence(issue){

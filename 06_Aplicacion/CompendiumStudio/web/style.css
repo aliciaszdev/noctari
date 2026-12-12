@@ -325,6 +325,51 @@ dialog .actions { justify-content:flex-end; }
 .reading-pane :is(.table-wrap,.unified-facts) { min-width:0; }
 #menu-button { display:inline-flex; }
 
+/* Desk reference and editor. The violet accents mark focus, selection and the primary action. */
+:root {
+  --space-1:.375rem; --space-2:.625rem; --space-3:1rem; --space-4:1.5rem; --space-5:2rem;
+  --radius-control:7px; --radius-sheet:12px;
+}
+.publication-picker { position:relative; font-size:.84rem; color:var(--muted); }
+.publication-picker > summary { cursor:pointer; padding:var(--space-2); white-space:nowrap; }
+.publication-picker[open] .revision-control { position:absolute; inset:100% 0 auto auto; padding:var(--space-3);
+  z-index:5; border:1px solid var(--line-high); border-radius:var(--radius-control); background:var(--surface); }
+.administration .page-head,.bestiary .page-head { align-items:end; margin-bottom:var(--space-4); }
+.administration .page-head h1,.bestiary .page-head h1 {
+  font-family:Georgia,"Times New Roman",serif; font-size:2.55rem; font-weight:normal;
+  letter-spacing:-.024em; line-height:1.1;
+}
+.administration .sheet-origin { margin-bottom:var(--space-2); }
+.administration .reading-tabs { padding-inline:0; margin-bottom:var(--space-3); }
+.administration .reading-pane { gap:var(--space-4); }
+.administration .reading-actions { margin-bottom:calc(-1 * var(--space-3)); }
+.administration .editor-tab { gap:var(--space-4); }
+.administration .editor-tab input,.administration .editor-tab select { min-height:39px; }
+.administration .repeat-row { padding-block:var(--space-3); }
+.administration .sheet-prose { font-size:1.03rem; line-height:1.62; }
+.key-facts { margin:0; display:grid; grid-template-columns:repeat(auto-fit,minmax(7rem,1fr)); gap:0;
+  background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-sheet); }
+.key-facts > div { min-width:0; padding:var(--space-2) var(--space-3); border-inline-end:1px solid var(--line); }
+.key-facts > div:last-child { border-inline-end:0; }
+.key-facts dt { color:var(--muted); font-size:.86rem; }
+.key-facts dd { margin:var(--space-1) 0 0; font-size:1.12rem; font-weight:620; font-variant-numeric:tabular-nums; }
+.primary-facts { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.primary-facts dd { font-size:1.55rem; }
+.ability-facts { grid-template-columns:repeat(6,minmax(0,1fr)); }
+.ability-value { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 var(--space-1); }
+.movement-facts { width:min(100%,46rem); }
+.stat-section,.feature-list { display:grid; gap:var(--space-2); min-width:0; }
+.feature-entry,.field-audit { display:grid; gap:var(--space-1); padding:var(--space-2) 0; border-top:1px solid var(--line); }
+.feature-entry p,.detail-body p { max-width:74ch; white-space:pre-line; }
+.feature-entry .text-button { justify-self:start; }
+.bestiary .row-link { font-weight:650; }
+.bestiary .table-wrap td { padding-block:var(--space-2); }
+.movement-edit .measure-editor { grid-column:1/-1; }
+.movement-row { display:grid; grid-template-columns:minmax(5rem,9rem) minmax(7rem,10rem) minmax(0,1fr);
+  gap:var(--space-3); align-items:end; }
+.resource-layout { display:grid; grid-template-columns:minmax(15rem,.75fr) minmax(0,1.25fr);
+  align-items:start; gap:var(--space-5); }
+
 @media(min-width:691px) {
   .shell.navigation-collapsed { grid-template-columns:minmax(0,1fr); }
   .shell.navigation-collapsed .sidebar { display:none; }
@@ -336,6 +381,14 @@ dialog .actions { justify-content:flex-end; }
   .detail-toolbar input { display:none; }
 }
 @media(max-width:590px) {
+  .resource-layout { grid-template-columns:minmax(0,1fr); gap:var(--space-4); }
+  .movement-row { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+  .movement-row .form-label:last-child { grid-column:1/-1; }
+  .publication-picker > summary { max-width:7rem; overflow:hidden; text-overflow:ellipsis; }
+  .administration .page-head h1,.bestiary .page-head h1 { font-size:2rem; }
+  .primary-facts { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .ability-facts { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .primary-facts > div:nth-child(n+3),.ability-facts > div:nth-child(n+4) { border-top:1px solid var(--line); }
   .reading-tabs { flex-wrap:nowrap; overflow-x:auto; }
   .library-filters > .form-label { flex:1 1 8rem; }
   .term-grid,.measure-editor .form-grid { grid-template-columns:minmax(0,1fr); }

@@ -2,6 +2,12 @@
 
 Repositorio oficial [aliciaszdev/noctari](https://github.com/aliciaszdev/noctari).
 
+## Fase 01C.3B.2A · 2026-12-12 · Bloque A
+
+- Catálogo de criaturas y fichas de criatura, clase, subclase y arma con estadísticas y controles especializados.
+- Guardado en la misma ficha, comparación y restauración en el SQLite privado mediante la migración 003.
+- Lectura contextual de características, movimientos, rasgos por nivel y opciones documentadas. [Alcance y punto de parada](01_Documentacion/Auditorias/FASE_01C3B2A_BLOQUE_A.md)
+
 ## Fase 01C.3B.2 · 2026-12-12 · Catálogo editorial
 
 - Catálogo por categorías con propuestas documentales y fichas privadas, filtros de estado y expedientes enlazados.

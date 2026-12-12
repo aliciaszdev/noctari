@@ -18,7 +18,12 @@ const sheetModules={
   statistics:["Estadísticas",["size","creature_type","alignment","armor_class","hit_points","hit_dice","abilities",
     "challenge","xp","saving_throws","skills","proficiency_bonus"],[]],
   movement:["Movimiento y sentidos",["speed","speed_text","senses","languages","size"],["language"]],
-  actions:["Acciones",["actions","bonus_actions","reactions","legendary_actions","lair","regional_effects"],[]],
+  senses:["Sentidos e idiomas",["senses","languages"],["language"]],
+  actions:["Acciones",["actions"],[]],
+  bonus:["Acciones adicionales",["bonus_actions"],[]],
+  reactions:["Reacciones",["reactions"],[]],
+  special:["Acciones especiales",["legendary_actions","lair","regional_effects"],[]],
+  inventory:["Equipamiento",[],["equipment"]],
   resistances:["Resistencias",["resistances","immunities","vulnerabilities","conditions"],[]],
   casting:["Lanzamiento",["level","school","casting_time","range","range_text","components","material_text",
     "duration","duration_text","concentration","ritual","area_shape","area_size","target_count","spell_saves","higher_levels"],[]],
@@ -35,11 +40,13 @@ const sheetModules={
     "proficiency","saving_throw","language","requires","progression","damage_type","school"]],
 };
 const classTabs=["summary","progression","traits","subclasses","competences","spells","resources","gear","requirements"];
-const creatureTabs=["summary","statistics","movement","traits","actions","resistances","spells"];
+const creatureTabs=["summary","statistics","movement","senses","traits","actions","bonus","reactions","special",
+  "resistances","spells","inventory"];
+const subclassTabs=["summary","progression","traits","resources","competences","spells"];
 const raceTabs=["summary","traits","movement","competences","options","requirements"];
 const equipmentTabs=["summary","properties","effects","requirements"];
 const categoryTabs={
-  class:classTabs,subclass:classTabs,creature:creatureTabs,npc:creatureTabs,summon:creatureTabs,
+  class:classTabs,subclass:subclassTabs,creature:creatureTabs,npc:creatureTabs,summon:creatureTabs,
   race:raceTabs,subrace:raceTabs,lineage:raceTabs,
   spell:["summary","casting","effects","access"],
   feat:["summary","requirements","traits","effects","relations"],
@@ -64,13 +71,19 @@ const editModule={
   spells:"requirements",resources:"progression",gear:"gear",requirements:"requirements",variants:"description",
   translations:"translations",statistics:"stats",movement:"movement",actions:"traits",casting:"casting",
   effects:"effects",access:"requirements",properties:"properties",resistances:"resistances",table:"table",
+  senses:"movement",bonus:"traits",reactions:"traits",special:"traits",inventory:"requirements",
   options:"requirements",personality:"description",relations:"requirements",
 };
 const gearTabs=new Set(["weapon","armor","shield","equipment","tool","vehicle","poison","magic_item"]);
 const readingScroll=new Map();
 
-function readingTabsFor(category) {
-  const specific=categoryTabs[category]||(gearTabs.has(category)?equipmentTabs:["summary","traits","requirements","relations"]);
+function readingTabsFor(category, fields) {
+  let specific=categoryTabs[category]||(gearTabs.has(category)?equipmentTabs:["summary","traits","requirements","relations"]);
+  if(category==="creature"||category==="subclass"){
+    const optional={bonus:["bonus_actions"],reactions:["reactions"],special:["legendary_actions","lair","regional_effects"],
+      spells:["spellcasting","caster"],competences:["proficiencies","proficiency_choices"]};
+    specific=specific.filter(key=>!optional[key]||optional[key].some(field=>fields[field]?.value?.length||fields[field]?.value));
+  }
   return [...specific,...commonTabs];
 }
 
@@ -105,7 +118,9 @@ function privateReading(result) {
 
 function sheetWorkbench(result,reference,params,extensions={}) {
   const profile=result.unified||privateReading(result),fields=profile.fields,category=result.category;
-  const tabs=readingTabsFor(category);
+  const tabs=readingTabsFor(category,fields);
+  const compact=administrationCategories.has(category)&&Boolean(result.unified);
+  const rules=(title,keys)=>fieldGroup(fields,title,keys,compact);
   const compare=params.get("compare"),edition=params.get("edition");
   let selected=tabs.includes(params.get("tab"))?params.get("tab"):compare?"sources":"summary";
   const rail=h("div",{class:"reading-tabs",role:"tablist","aria-label":"Secciones de la ficha"});
@@ -150,7 +165,7 @@ function sheetWorkbench(result,reference,params,extensions={}) {
         detailBody.replaceChildren(h("h2",{},relatedResult.data.name_es||relatedResult.data.name_en),
           h("p",{class:"meta"},cat(p.category)),
           sheetLink(ref,"Abrir ficha completa",{},"button"),
-          fieldGroup(p.fields,"Datos principales",summaryFields[p.category]||["level","parent","cost","weight"]),
+          fieldGroup(p.fields,"Datos principales",summaryFields[p.category]||["level","parent","cost","weight"],compact),
           h("div",{class:"sheet-prose"},(text?.value||[]).slice(0,2).map(line=>h("p",{},line))));
       }).catch(error=>{if(ticket===detailTicket)detailBody.replaceChildren(notice(error.message));});
     }},title);
@@ -165,7 +180,7 @@ function sheetWorkbench(result,reference,params,extensions={}) {
         h("span",{class:"narrative-preview"},text+(text===item.value[0]?"":"…")),
         h("span",{class:"text-button"},"Descripción completa")),
         item.value.map(line=>h("p",{},line))):item.value.map(line=>h("p",{},line))),
-      item.sources.length?provenanceDetails(item):null);
+      !compact&&item.sources.length?provenanceDetails(item):null);
   }
   function workLinks(kind=null){
     const host=h("div",{class:"stack"});
@@ -214,6 +229,11 @@ function sheetWorkbench(result,reference,params,extensions={}) {
       link("cotejo","Cotejar ficha",sourceParameters(result.provenance),"button"),
       link("expediente","Expediente avanzado",sourceParameters(result.provenance),"button"));
     if(documents.length)children.push(h("div",{class:"actions"},documents));
+    if(compact){
+      const observed=Object.entries(fields).filter(([,field])=>field.sources.length||field.alternatives.length);
+      if(observed.length)children.push(h("details",{class:"panel panel-body"},h("summary",{},"Procedencia por campo"),
+        observed.map(([key,field])=>h("div",{class:"field-audit"},h("strong",{},unifiedLabels[key]||key),provenanceDetails(field)))));
+    }
     if(profile.relations_unresolved)children.push(h("p",{class:"meta"},
       count(profile.relations_unresolved)+" referencias con contexto pendiente."));
     return children;
@@ -239,24 +259,64 @@ function sheetWorkbench(result,reference,params,extensions={}) {
     return [h("div",{class:"library-filters"},fieldLabel("Grado de conjuro",level),fieldLabel("Tipo de acceso",kind)),host];
   }
 
+  function featureDetail(feature){
+    return act(feature.name,event=>{
+      detailTicket++;
+      detailTrigger=event.currentTarget;
+      detail.hidden=false;
+      shell.classList.add("with-detail");
+      detailBody.replaceChildren(h("div",{class:"stack"},h("h2",{},feature.name),
+        feature.level?h("p",{class:"meta"},"Nivel "+feature.level):null,
+        feature.minimum_level?h("p",{class:"meta"},"Requiere nivel "+feature.minimum_level):null,
+        h("p",{},feature.text||""),sourcesFor(feature.sources||[])));
+      close.focus({preventScroll:true});
+    },"text-button");
+  }
+  function recoveredSubclass(key){
+    const levels=fields.subclass_levels?.value||[];
+    if(!levels.length)return null;
+    if(key==="progression")return table(["Nivel","Rasgos que se adquieren"],levels.map(row=>
+      [row.level,bodyList(row.features.map(featureDetail))]),"Progresión de la subclase");
+    if(key==="traits")return h("div",{class:"feature-list"},levels.map(row=>
+      h("section",{class:"feature-entry"},h("h2",{},"Nivel "+row.level),bodyList(row.features.map(featureDetail)))));
+    if(key==="resources"){
+      const choices=levels.flatMap(row=>row.features).filter(feature=>feature.options?.length);
+      return h("div",{class:"stack"},choices.map(feature=>h("section",{class:"stat-section"},
+        h("h2",{},feature.name),h("div",{class:"resource-layout"},
+          feature.choices?.length?table(["Nivel de clase","Opciones conocidas"],feature.choices.map(row=>
+            [row.level,row.count]),"Elecciones por nivel"):null,
+          h("div",{class:"feature-list"},feature.options.map(option=>h("div",{class:"feature-entry"},
+            featureDetail(option),option.minimum_level?h("small",{class:"meta"},"Nivel "+option.minimum_level):null)))))));
+    }
+    return null;
+  }
+
   function content(key){
     const [title,keys,kinds]=sheetModules[key];
     if(key==="summary"){
       const completion=profile.completion;
+      if(compact&&category==="creature")return [
+        Object.values(fields).some(field=>field.status==="blocked")?
+          notice("Incidencia crítica. Consulta Fuentes antes de usar este perfil."):null,
+        ...creatureOverview(fields),fields.traits?h("section",{class:"stat-section"},h("h2",{},"Rasgos"),
+          creatureActions(fields.traits)):null,
+      ];
       return [
         h("div",{class:"reading-state"},result.editorial?chip(result.editorial.state==="proposal"?
           "Propuesta documental":"Expediente documental","warning"):null,
-          completion?chip(readingStates[completion.state]):null,
+          completion&&!compact?chip(readingStates[completion.state]):null,
         result.draft?chip(label(result.draft.scope)):null,
           Object.values(fields).some(field=>field.status==="blocked")?chip("Cotejo bloqueado","warning"):null),
-        fieldGroup(fields,"Datos principales",summaryFields[category]||
+        rules("Datos principales",category==="subclass"?["level"]:summaryFields[category]||
           (categoryTabs[category]===creatureTabs?summaryFields.creature:["level","parent","rarity","cost","weight"])),
+        category==="subclass"&&fields.subclass_levels?recoveredSubclass("progression"):null,
         narrative(fields.description_es||fields.description_en,fields.description_es?"Descripción":"Descripción · inglés",true),
         !(fields.description_es||fields.description_en)&&!Object.keys(fields).length?
           empty("La ficha aún no tiene datos estructurados de consulta."):null,
       ];
     }
     if(key==="sources")return sourceSection();
+    if(key==="history"&&result.work)return [editHistory(result,reference,edition)];
     if(key==="history")return [
       result.historical_version?sheetLink(reference,"Abrir versión de trabajo",{tab:"history"},"button"):
         result.draft?lifecycle(result,reference):null,
@@ -276,17 +336,29 @@ function sheetWorkbench(result,reference,params,extensions={}) {
           h("p",{},documents[lang].description),documents[lang].source?h("small",{class:"meta"},documents[lang].source):null)),
       ];
     }
-    if(key==="variants")return [extensions.variant?.(),variantList(result),fieldGroup(fields,title,keys),relations(kinds)];
+    if(key==="variants"&&category==="weapon"&&result.unified)
+      return [rules("Arma base",["effects","properties","cost","weight"]),weaponVariants(result),relations(kinds)];
+    if(key==="variants")return [extensions.variant?.(),variantList(result),rules(title,keys),relations(kinds)];
+    if(category==="subclass"&&["progression","traits","resources"].includes(key)&&fields.subclass_levels)
+      return [recoveredSubclass(key)];
+    if(category==="creature"&&key==="movement")return [movementView(fields.speed)];
+    if(category==="creature"&&key==="statistics")return [creatureAbilities(fields),rules(title,keys.filter(key=>
+      !["size","creature_type","alignment","abilities"].includes(key)))];
+    if(category==="creature"&&["traits","actions","bonus","reactions","special"].includes(key)){
+      const entries=keys.map(field=>creatureActions(fields[field])).filter(Boolean);
+      return entries.length?[h("section",{class:"stat-section"},h("h2",{},title),entries)]:[];
+    }
+    if(category==="creature"&&key==="inventory")return [workLinks("equipment"),relations(kinds)];
     if(key==="progression"&&fields.progression){
       const item=fields.progression;
-      if(result.unified)return [relations(kinds,rows=>[unifiedProgression(item,rows,category,related)])];
+      if(result.unified)return [relations(kinds,rows=>[unifiedProgression(item,rows,category,related,false,compact)])];
       return [table(["Nivel","Competencia","Rasgos","Recursos"],item.value.map(row=>
         [row.level,row.proficiency,row.features,row.resources]),"Progresión por nivel")];
     }
-    if(key==="resources"&&result.unified&&fields.progression)return [unifiedProgression(fields.progression,[],category,related,true)];
+    if(key==="resources"&&result.unified&&fields.progression)return [unifiedProgression(fields.progression,[],category,related,true,compact)];
     if(key==="table"&&fields.table_rows&&fields.table_columns)return [table(fields.table_columns.value,
       fields.table_rows.value.map(row=>row.map(cell=>typeof cell==="object"?null:cell)),"Tabla de la ficha")];
-    return [fieldGroup(fields,title,keys),key==="spells"||key==="access"?relations(kinds,spellList):relations(kinds),
+    return [rules(title,keys),key==="spells"||key==="access"?relations(kinds,spellList):relations(kinds),
       key==="relations"?workLinks():key==="spells"||key==="access"?workLinks("spell_access"):null];
   }
 
@@ -317,7 +389,7 @@ function sheetWorkbench(result,reference,params,extensions={}) {
     if(record)window.scrollTo(0,readingScroll.get(location.hash)||0);
   }
   for(const key of tabs)rail.append(h("button",{type:"button",role:"tab",id:"reading-"+key,"aria-controls":"reading-panel",
-    "data-tab":key,onclick:()=>activate(key,true)},sheetModules[key][0]));
+    "data-tab":key,onclick:()=>activate(key,true)},category==="creature"&&key==="movement"?"Movimiento":sheetModules[key][0]));
   keyboardTabs(rail,key=>activate(key,true));
   activate(selected,false);
   if(readingScroll.has(location.hash))requestAnimationFrame(()=>{

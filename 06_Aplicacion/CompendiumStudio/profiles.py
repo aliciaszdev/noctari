@@ -116,15 +116,9 @@ def measure(value, options, label):
     choice(value.get("unit"), options, f"la unidad de {label}")
 
 
-def validate(fields):
-    """Validate edited typed values. Return workflow findings without rejecting incomplete drafts."""
-    data = fields.get("studio_profile")
-    if data is None:
-        return []
-    if not isinstance(data, dict):
-        raise Invalid("Revisa el formulario de la ficha.")
-    findings, ids = [], set()
-    for effect in items(data.get("effects", []), "los efectos"):
+def validate_effects(effects, findings):
+    ids = set()
+    for effect in items(effects,"los efectos"):
         identifier = effect.get("id") or uuid.uuid4().hex
         required(identifier, "el identificador del efecto", 80)
         if identifier in ids:
@@ -147,6 +141,17 @@ def validate(fields):
             findings.append("Describe la condición, duración o carga que limita el componente.")
         if effect.get("critical"):
             choice(effect["critical"], ("roll_dice_twice", "unchanged", "documented"), "el tratamiento de críticos")
+
+
+def validate(fields):
+    """Validate edited typed values. Return workflow findings without rejecting incomplete drafts."""
+    data = fields.get("studio_profile")
+    if data is None:
+        return []
+    if not isinstance(data, dict):
+        raise Invalid("Revisa el formulario de la ficha.")
+    findings = []
+    validate_effects(data.get("effects",[]),findings)
     for key, library, label in (("cost", CURRENCIES, "precio"), ("weight", UNITS, "peso"),
                                 ("range_normal", UNITS, "alcance normal"), ("range_max", UNITS, "alcance máximo"),
                                 ("duration", UNITS, "duración")):

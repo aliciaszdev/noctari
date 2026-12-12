@@ -144,24 +144,25 @@ function provenanceDetails(item) {
       h("p",{},"Otro valor documentado"),displayRule(option.value),bodyList(sourcesFor(option.sources)))));
 }
 
-function fieldGroup(fields,title,keys) {
+function fieldGroup(fields,title,keys,compact=false) {
   const rows=keys.filter(key=>Object.hasOwn(fields,key));
   if(!rows.length)return null;
   return h("section",{class:"unified-section"},h("h2",{},title),h("dl",{class:"unified-facts"},
     rows.map(key=>h("div",{},h("dt",{},unifiedLabels[key]||key),h("dd",{},displayRule(fields[key].value,key)),
-      fields[key].sources.length?provenanceDetails(fields[key]):null))));
+      !compact&&fields[key].sources.length?provenanceDetails(fields[key]):null))));
 }
 
-function unifiedProgression(item,relations,category,related=sheetLink,resourcesOnly=false) {
+function unifiedProgression(item,relations,category,related=sheetLink,resourcesOnly=false,compact=false) {
   const rows=item.value, featureNames=new Map(relations.filter(row=>row.kind==="class_feature")
     .map(row=>[row.other,row.name]));
-  const counters=Object.keys(resourceNames).filter(key=>rows.some(row=>Object.hasOwn(row.resources_detail,key)));
-  const hasCantrips=rows.some(row=>row.cantrips!==null);
-  const hasSpells=rows.some(row=>row.spells!==null);
-  const hasSlots=rows.some(row=>row.slots.length);
+  const counters=Object.keys(resourceNames).filter(key=>rows.some(row=>Object.hasOwn(row.resources_detail||{},key)));
+  const hasCantrips=rows.some(row=>row.cantrips!=null);
+  const hasSpells=rows.some(row=>row.spells!=null);
+  const hasSlots=rows.some(row=>row.slots?.length);
   const levelMap=new Map(rows.map(row=>[row.level,row]));
   const headings=["Nivel",...(!resourcesOnly?["Competencia","Rasgos y mejoras"]:[]),...(hasCantrips?["Trucos"]:[]),
-    ...(hasSpells?["Conjuros conocidos"]:[]),...(hasSlots?["Espacios por grado"]:[]),...counters.map(key=>resourceNames[key]),"Fuentes"];
+    ...(hasSpells?["Conjuros conocidos"]:[]),...(hasSlots?["Espacios por grado"]:[]),...counters.map(key=>resourceNames[key]),
+    ...(!compact?["Fuentes"]:[])];
   const levels=category==="class"?Array.from({length:20},(_,i)=>i+1):rows.map(row=>row.level);
   const availability={unknown:"Pendiente de cotejo",absent:"Sin registro",inherited:"Según el nivel del personaje",
     not_applicable:"No aplica",conflict:"Valores en conflicto"};
@@ -173,24 +174,26 @@ function unifiedProgression(item,relations,category,related=sheetLink,resourcesO
       const id="class_feature:"+feature.index;
       return featureNames.has(id)?related("canonical:"+id,featureNames.get(id)||feature.name):feature.name;
     });
-    const modifiers=counters.map(key=>row.resources_detail[key]===undefined?null:displayRule(row.resources_detail[key],key));
-    const features=row.printed_features?h("div",{},row.printed_features,
-      names.length?h("details",{},h("summary",{},"Rasgos enlazados"),bodyList(names)):null):names.length?bodyList(names):null;
-    const proficiency=row.proficiency_state==="observed"&&row.proficiency!=null?signed(row.proficiency):
+    const modifiers=counters.map(key=>row.resources_detail?.[key]===undefined?null:displayRule(row.resources_detail[key],key));
+    const text=row.features||row.printed_features;
+    const features=names.length&&!text?bodyList(names):text?h("div",{},text,
+      names.length?h("details",{},h("summary",{},"Rasgos enlazados"),bodyList(names)):null):null;
+    const proficiency=(row.proficiency_state==="observed"||!row.proficiency_state)&&row.proficiency!=null?signed(row.proficiency):
       availability[row.proficiency_state]||null;
-    const availableSlots=row.slots.filter(slot=>slot.count>0);
-    const byTier=new Map(row.slots.map(slot=>[slot.tier,slot.count]));
+    const levelsOfMagic=row.slots||[];
+    const availableSlots=levelsOfMagic.filter(slot=>slot.count>0);
+    const byTier=new Map(levelsOfMagic.map(slot=>[slot.tier,slot.count]));
     const slots=hasSlots?h("div",{},availableSlots.map(slot=>slot.tier+"º × "+slot.count).join(" · ")||
-      (row.slots.length?"Sin espacios":"Sin registro"),
+      (levelsOfMagic.length?"Sin espacios":"Sin registro"),
       h("details",{},h("summary",{},"Por grado"),bodyList(Object.entries(row.slot_states||{}).map(([tier,state])=>
         tier+"º · "+(state==="observed"?byTier.get(Number(tier)):availability[state]))))):null;
     return [level,...(!resourcesOnly?[proficiency,features]:[]),
       ...(hasCantrips?[row.cantrips]:[]),...(hasSpells?[row.spells]:[]),
       ...(hasSlots?[slots]:[]),
-      ...modifiers,h("details",{},h("summary",{},"Origen"),bodyList(sourcesFor(row.sources)))];
+      ...modifiers,...(!compact?[h("details",{},h("summary",{},"Origen"),bodyList(sourcesFor(row.sources||[])))]:[])];
   });
   const title=resourcesOnly?"Recursos por nivel":"Progresión por nivel";
-  return h("section",{class:"unified-section"},h("h2",{},title),table(headings,body,title),provenanceDetails(item));
+  return h("section",{class:"unified-section"},h("h2",{},title),table(headings,body,title),compact?null:provenanceDetails(item));
 }
 
 function unifiedLinks(profile,related=sheetLink) {

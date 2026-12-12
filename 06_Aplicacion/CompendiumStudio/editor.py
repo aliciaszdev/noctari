@@ -8,6 +8,7 @@ import uuid
 from .catalog import unpack
 from .configurations import Configurations
 from .editorial import Editorial
+from . import effective
 from .inheritance import apply, diff, display_changes
 from .model import REVISION, Conflict, Invalid, Missing, compact, folded, now, number, required
 from .profiles import (ABILITIES, REQUIREMENT_TARGETS, VERIFIED_NAMES, VOCABULARY, ability_modifier,
@@ -107,19 +108,31 @@ class Editor:
                     row["profile"] = project(row["category"],document["fields"],"document","es",row["kind"])
         if rows:
             profiles = self.reconciliation.profiles(revision,rows,with_relations=False)
-            for row in rows:
-                self._list_profile(row,profiles[row["id"]])
+            with self.workspace.connection() as db:
+                for row in rows:
+                    profile = profiles[row["id"]]
+                    work = effective.current(db,revision,"canonical:"+row["id"],profile["edition"] or "")
+                    self._list_profile(row,profile,work["data"] if work and work["data"] else None)
         if filters.get("status")=="variants":
             result["configurations"] = variants
         return result
 
     @staticmethod
-    def _list_profile(row,profile):
-        fields = editor_data(profile)["fields"]
+    def _list_profile(row,profile,data=None):
+        data = data or editor_data(profile)
+        fields = data["fields"]
+        row["name"] = data["name_es"] or data["name_en"] or row["name"]
+        row["name_en"] = data["name_en"] or None
+        if profile["fields"].get("name_es",{}).get("decision")=="corroborated_spacing":
+            row["edition_hint"] = row["source_id"]
         row["profile"] = {key:value for key,value in fields["studio_profile"].items()
                           if key not in ("translations","progression","abilities")}
         row["level"] = fields.get("level")
         row["completion"] = profile["completion"]
+        row["blocked"] = any(item["status"]=="blocked" for item in profile["fields"].values())
+        if profile["category"]=="creature":
+            row["profile"].update({key:item["value"] for key,item in profile["fields"].items()
+                                   if key in ("size","creature_type") and key not in row["profile"]})
         row["source_count"] = len({entry["source_id"] for entry in profile["sources"] if entry.get("active",True)})
         return row
 
@@ -138,6 +151,10 @@ class Editor:
                 for row in listing["rows"]:
                     profile = profiles[row["id"]]
                     data = editor_data(profile)
+                    with self.workspace.connection() as db:
+                        work = effective.current(db,revision,"canonical:"+row["id"],profile["edition"] or "")
+                    if work and work["data"]:
+                        data = work["data"]
                     if not requested_bonus and query.get("variants")=="both":
                         variants.append(self._list_profile(row,profile))
                     for option in self.configurations.options(revision,profile,data):
@@ -167,15 +184,43 @@ class Editor:
                 ORDER BY CASE status WHEN 'blocked' THEN 1 ELSE 0 END,source_id,physical,id LIMIT 25""",
                                                    (revision,identifier))]
 
-    def _canonical_data(self, revision, identifier, edition=None, include_spell_access=True):
+    def _published_data(self, revision, identifier, edition=None, include_spell_access=True):
         profile = self.reconciliation.sheet(revision,identifier,edition,include_spell_access)
+        if profile["category"]=="subclass":
+            parent = next((row for row in profile["relations"] if row["kind"]=="subclass"
+                           and row["category"]=="class" and row["name"]),None)
+            if parent:
+                profile["parent_link"] = {"ref":"canonical:"+parent["other"],"name":parent["name"]}
         return profile,editor_data(profile)
+
+    def _canonical_data(self, revision, identifier, edition=None, include_spell_access=True):
+        profile,data = self._published_data(revision,identifier,edition,include_spell_access)
+        with self.workspace.connection() as db:
+            row = effective.current(db,revision,"canonical:"+identifier,profile["edition"])
+        if row and row["data"]:
+            return effective.overlay(profile,data,row["data"]),row["data"]
+        return profile,data
 
     def _base(self, db, revision, reference, edition=None, seen=(), pinned=None):
         if reference in seen or len(seen)>=12:
             raise Invalid("La dependencia de variante contiene un ciclo o es demasiado profunda.")
         scope,_,identifier = reference.partition(":")
         if scope=="canonical":
+            effective_row = None
+            if pinned is None:
+                effective_row = effective.current(db,revision,reference,edition)
+            elif pinned.get("effective_version"):
+                effective_row = effective.current(db,revision,reference,pinned["edition"],pinned["effective_version"])
+            if effective_row and effective_row["data"]:
+                category = self.workspace.ref(db,reference)["category"]
+                return effective_row["data"]["fields"],category,{
+                    "edition":effective_row["edition"],"effective_version":effective_row["version"],
+                }
+            if effective_row:
+                profile,data = self._published_data(revision,identifier,effective_row["edition"] or None)
+                return data["fields"],profile["category"],{
+                    "edition":effective_row["edition"],"effective_version":effective_row["version"],
+                }
             work = None
             if pinned and pinned.get("draft_id"):
                 work = {"id":pinned["draft_id"],"version":pinned["draft_version"]}
@@ -187,7 +232,7 @@ class Editor:
                 fields,category,_ = self._base(db,revision,"draft:"+work["id"],edition,(*seen,reference),
                                                {"draft_version":work["version"]} if pinned else None)
                 return fields,category,{"draft_id":work["id"],"draft_version":work["version"],"edition":edition}
-            profile,data = self._canonical_data(revision,identifier,edition)
+            profile,data = self._published_data(revision,identifier,edition)
             return data["fields"],profile["category"],{"edition":profile["edition"]}
         if scope=="candidate":
             source_revision,_,candidate = identifier.partition("/")
@@ -224,7 +269,7 @@ class Editor:
             FROM current_draft WHERE source_ref=? AND state IN ('draft','hidden')
             ORDER BY updated DESC,id LIMIT 50""",(reference,))]
 
-    def sheet(self, revision, reference, edition=None, version=None, compact_reading=False):
+    def sheet(self, revision, reference, edition=None, version=None, compact_reading=False, work_version=None):
         revision = revision or REVISION
         if not isinstance(reference,str):
             raise Invalid("Selecciona la ficha que quieres consultar.")
@@ -233,8 +278,21 @@ class Editor:
             return {"category":profile["category"],"data":data,"configuration":option,
                     "base_ref":"canonical:"+profile["id"],"changes":changes,"documents":[]}
         if reference.startswith("canonical:"):
-            canonical,data = self._canonical_data(revision,reference.partition(":")[2],edition,not compact_reading)
+            canonical,data = self._published_data(revision,reference.partition(":")[2],edition,not compact_reading)
+            work = None
             with self.workspace.connection() as db:
+                if canonical["category"] in effective.EDITABLE_CATEGORIES:
+                    work = {"version":0,"history":[],"selected":None}
+                    current = effective.current(db,revision,reference,canonical["edition"] or "")
+                    if current:
+                        work["version"] = current["version"]
+                        work["history"] = effective.revisions(db,revision,reference,current["edition"])
+                    if work_version is not None:
+                        work["selected"] = number(work_version,0,work["version"],"La versión guardada")
+                        current = effective.current(db,revision,reference,canonical["edition"] or "",work["selected"])
+                    if current and current["data"]:
+                        canonical = effective.overlay(canonical,data,current["data"])
+                        data = current["data"]
                 drafts = self._drafts_for(db,reference)
                 documentary_drafts = [item for candidate in canonical["documents"]
                                       for item in self._drafts_for(db,f"candidate:{revision}/{candidate['id']}")]
@@ -245,7 +303,7 @@ class Editor:
                 canonical = {**canonical,"relations":[]}
             return {"category":canonical["category"],"data":data,"provenance":provenance,
                     "documents":canonical["documents"],"drafts":drafts,"findings":[],"unified":canonical,
-                    "documentary_drafts":documentary_drafts,
+                    "documentary_drafts":documentary_drafts,"work":work,
                     "configurations":self.configurations.options(revision,canonical,data)}
         with self.workspace.connection() as db:
             origin = self.workspace.ref(db, reference)
@@ -308,6 +366,11 @@ class Editor:
         allowed = set((kinds or "").split(","))
         profile = self.reconciliation.sheet(revision,reference.partition(":")[2],edition,"spell_access" in allowed)
         rows = [row for row in profile["relations"] if row["kind"] in allowed]
+        with self.workspace.connection() as db:
+            names = effective.catalogue_names(db,revision)
+        for row in rows:
+            if localized := names.get(row["other"]):
+                row["name"] = localized[0] or localized[1] or row["name"]
         spells = sorted({row["other"] for row in rows if row["other"].startswith("spell:")})
         if spells:
             marks = ",".join("?" for _ in spells)
@@ -319,6 +382,37 @@ class Editor:
                      WHERE r.active AND r.canonical_id IN ({marks}) GROUP BY r.canonical_id""",spells)}
             rows = [{**row,"spell_level":levels.get(row["other"])} for row in rows]
         return {"rows":rows}
+
+    def save_effective(self, payload):
+        ref = payload.get("ref")
+        if not isinstance(ref,str) or not ref.startswith("canonical:"):
+            raise Invalid("Abre una ficha del compendio para guardarla.")
+        revision = payload.get("revision") or REVISION
+        edition = payload.get("edition")
+        profile,original = self._published_data(revision,ref.partition(":")[2],edition,False)
+        category = profile["category"]
+        if category not in effective.EDITABLE_CATEGORIES:
+            raise Invalid("Esta ficha aún no admite el guardado directo.")
+        restore = payload.get("restore")
+        data = None
+        if restore is not None:
+            restore = number(restore,0,2**53-1,"La versión que quieres restaurar")
+        else:
+            data = self.workspace.content(copy.deepcopy(payload.get("data")),category)
+            effective.validate_work(data,category)
+            if data==original:
+                data = {}
+        operations = payload.get("links",[])
+        if not isinstance(operations,list) or len(operations)>50 or any(not isinstance(op,dict) for op in operations):
+            raise Invalid("Revisa las relaciones pendientes de guardar.")
+        with self.workspace.connection(write=True) as db:
+            effective.append(db,revision,ref,profile["edition"] or "",profile["edition"]==profile["preferred"],
+                             payload.get("version"),data,restore)
+            if data:
+                self._validate_requirements(db,data)
+            for operation in operations:
+                self._save_relation(db,ref,operation)
+        return self.sheet(revision,ref,edition,compact_reading=True)
 
     def save(self, payload):
         reason = "Edición desde la ficha"
@@ -385,18 +479,22 @@ class Editor:
                 """,(payload["source_ref"],)).fetchone():
                     raise Conflict("Ya existe una propuesta abierta. Abre esa versión de trabajo.")
                 saved = self.workspace.create(dict(payload,reason=reason),db)
-            for requirement in (effective or {}).get("fields",{}).get("studio_profile",{}).get("requirements",[]):
-                if target := requirement.get("ref"):
-                    if not str(target).startswith(("canonical:","draft:","candidate:")):
-                        target = "canonical:"+str(target)
-                    related = self.workspace.ref(db,target)
-                    if related["category"] not in REQUIREMENT_TARGETS.get(requirement["kind"],()):
-                        raise Invalid("La ficha seleccionada no coincide con el tipo de requisito.")
-                    if related.get("state") in ("archived","inactive","discarded"):
-                        raise Conflict("Restaura la ficha relacionada antes de usarla como requisito.")
+            if effective:
+                self._validate_requirements(db,effective)
             for operation in operations:
                 self._save_relation(db, "draft:"+saved["id"], operation)
         return self.sheet(revision,"draft:"+saved["id"])
+
+    def _validate_requirements(self, db, data):
+        for requirement in data.get("fields",{}).get("studio_profile",{}).get("requirements",[]):
+            if target := requirement.get("ref"):
+                if not str(target).startswith(("canonical:","draft:","candidate:")):
+                    target = "canonical:"+str(target)
+                related = self.workspace.ref(db,target)
+                if related["category"] not in REQUIREMENT_TARGETS.get(requirement["kind"],()):
+                    raise Invalid("La ficha seleccionada no coincide con el tipo de requisito.")
+                if related.get("state") in ("archived","inactive","discarded"):
+                    raise Conflict("Restaura la ficha relacionada antes de usarla como requisito.")
 
     def impact(self, payload):
         reference = required(payload.get("ref"),"la ficha base",280)

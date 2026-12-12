@@ -61,6 +61,48 @@ def documentary_progressions(db,revision):
     return results
 
 
+def printed_class_features(db,revision,pages,progression_rows):
+    observed = {row["level"]:row["proficiency"] for row in progression_rows
+                if row["proficiency_state"]=="observed"}
+    if len(observed)!=20:
+        return []
+    for physical in sorted(pages):
+        blocks = page_blocks(db,revision,"phb",physical)
+        pairs = [(bonus,feature) for bonus in blocks if name_key(bonus["text"])=="competencia"
+                 for feature in blocks if name_key(feature["text"])=="rasgos"
+                 and abs(bonus["bbox"][1]-feature["bbox"][1])<=3
+                 and 0<feature["bbox"][0]-bonus["bbox"][2]<45]
+        if len(pairs)!=1:
+            continue
+        bonus,feature = pairs[0]
+        x0,_,x1,_ = bonus["bbox"]
+        rows = sorted((b for b in blocks if x0-6<=b["bbox"][0]<=x1+6 and
+                       1<b["bbox"][1]-bonus["bbox"][1]<360 and re.fullmatch(r"\+[2-6]",b["text"])),
+                      key=lambda b:b["bbox"][1])
+        if len(rows)!=20 or any(int(row["text"])!=observed[i] for i,row in enumerate(rows,1)):
+            continue
+        matches = []
+        for i,row in enumerate(rows):
+            y = row["bbox"][1]
+            lower = (rows[i-1]["bbox"][1]+y)/2 if i else y-9
+            upper = (rows[i+1]["bbox"][1]+y)/2 if i<19 else y+9
+            labels = [r for r in blocks if abs(r["bbox"][1]-y)<=3 and
+                      x0-44<=r["bbox"][0]<x0-12 and r["text"].isdigit()]
+            if labels and (len(labels)!=1 or int(labels[0]["text"])!=i+1):
+                break
+            cells = sorted((r for r in blocks if lower<=r["bbox"][1]<upper and
+                            abs(r["bbox"][0]-feature["bbox"][0])<9),key=lambda r:r["bbox"][1])
+            if not cells:
+                break
+            mark = {"source_id":"phb","page":physical,"printed":row["printed"],"digest":row["digest"],
+                    "revision":revision,"status":"review_pending","method":"edition_geometry",
+                    "locators":[{"bbox":cell["bbox"]} for cell in cells]}
+            matches.append((" ".join(cell["text"] for cell in cells),mark))
+        if len(matches)==20:
+            return matches
+    return []
+
+
 def progression_field(value, *, reported=False, evidence=None, inherited_from=None, conflict=False):
     if conflict:
         return "conflict"
