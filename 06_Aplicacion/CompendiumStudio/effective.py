@@ -1,21 +1,55 @@
 """Published identities with private, versioned working changes."""
+import copy
+
 from .catalog import unpack
 from .model import Conflict, Invalid, Missing, compact, now, number
-from .profiles import items, measure, validate_effects
+from .profiles import formula, items, measure, validate_effects
 
 
-EDITABLE_CATEGORIES = {"creature", "class", "subclass", "weapon"}
 WORK_FIELDS = {
     "starting_gear":"starting_equipment",
     "work_description":"description_es",
     "proficiency":"proficiency_bonus",
 }
 MOVEMENT_MODES = {"walk","fly","swim","climb","burrow"}
+ABSENT = object()
+
+
+def recover(original, historical, current, selected=None):
+    """Keep edits from both sides. A divergent edit of one field requires review."""
+    changes,conflicts,details = [],[],[]
+
+    def merge(before, proposed, value, path):
+        if before==proposed:
+            return value
+        if all(isinstance(item,dict) or item is ABSENT for item in (before,proposed,value)) and proposed is not ABSENT:
+            start,draft,latest = (item if item is not ABSENT else {} for item in (before,proposed,value))
+            result = {}
+            for key in sorted(start.keys() | draft.keys() | latest.keys()):
+                item = merge(start.get(key,ABSENT),draft.get(key,ABSENT),latest.get(key,ABSENT),[*path,key])
+                if item is not ABSENT:
+                    result[key] = item
+            return result
+        if proposed==value:
+            return value
+        conflict = before!=value
+        details.append({"path":path,"current":None if value is ABSENT else value,
+                        "historical":None if proposed is ABSENT else proposed,"conflict":conflict})
+        if conflict:
+            conflicts.append(path)
+            return value
+        changes.append(path)
+        return proposed if selected is None or tuple(path) in selected else value
+
+    return copy.deepcopy(merge(original,historical,current,[])),changes,conflicts,details
 
 
 def validate_work(data, category):
     fields = data["fields"].get("studio_profile",{})
-    if category=="creature":
+    for key in ("starting_hp","later_hp"):
+        if isinstance(fields.get(key),list):
+            formula(fields[key])
+    if category in ("creature","npc","summon"):
         speed = fields.get("speed")
         if isinstance(speed,dict):
             for mode,value in speed.items():
@@ -59,10 +93,21 @@ def revisions(db, revision, reference, edition):
         WHERE (revision,reference,edition)=(?,?,?) ORDER BY version DESC""",(revision,reference,edition))]
 
 
-def catalogue_names(db, revision):
+def catalogue_names(db, revision, scope="canonical"):
     return {row["reference"].partition(":")[2]:(row["name_es"],row["name_en"]) for row in db.execute("""
         SELECT reference,json_extract(data,'$.name_es') AS name_es,json_extract(data,'$.name_en') AS name_en
-        FROM current_effective WHERE revision=? AND catalogue=1 AND json_type(data,'$.fields')='object'""",(revision,))}
+        FROM current_effective WHERE revision=? AND catalogue=1 AND reference GLOB ?
+        AND json_type(data,'$.fields')='object'""",(revision,scope+":*"))}
+
+
+def selection(db, revision, reference, edition, selected):
+    row = current(db,revision,reference,edition)
+    latest = row["version"] if row else 0
+    work = {"version":latest,"history":revisions(db,revision,reference,edition) if row else [],"selected":None}
+    if selected is not None:
+        work["selected"] = number(selected,0,latest,"La versión guardada")
+        row = current(db,revision,reference,edition,work["selected"])
+    return work,row["data"] if row else None
 
 
 def append(db, revision, reference, edition, catalogue, expected, data=None, restore=None):
@@ -117,6 +162,12 @@ def overlay(profile, original, changes):
     if after.get("paragraphs")!=before.get("paragraphs") and "description_es" not in edits:
         printed = "description_es" if "description_es" in fields or "description_en" not in fields else "description_en"
         edits[printed] = after.get("paragraphs")
+    for language in ("es","en"):
+        previous = old_structure.get("translations",{}).get(language,{})
+        translation = structured.get("translations",{}).get(language,{})
+        if translation.get("description")!=previous.get("description"):
+            text = translation.get("description")
+            edits["description_"+language] = text.splitlines() if text else None
     if after.get("level")!=before.get("level"):
         edits["level"] = after.get("level")
     if "speed" in edits and edits["speed"]:
@@ -133,5 +184,6 @@ def overlay(profile, original, changes):
         if "value" in old:
             alternatives = [{"value":old["value"],"sources":sources},*alternatives]
         fields[key] = {"value":value,"sources":[],"alternatives":alternatives,"method":"studio_effective",
+                       "original_language":next((mark["language"] for mark in sources if mark.get("language")),None),
                        "conflict":old.get("conflict",False),"status":"blocked" if old.get("status")=="blocked" else "local"}
     return {**profile,"fields":fields}

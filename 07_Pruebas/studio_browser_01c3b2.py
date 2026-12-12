@@ -41,7 +41,7 @@ def flows(browser, url, output):
     wait_text("Explorador")
     capture("02-clases")
     browser.field("Buscar","Ranger")
-    browser.click("ExploradorRanger")
+    browser.click("Explorador")
     wait_text("Explorador","main h1")
     results.append("1. Explorador accesible desde el catálogo mediante su alias inglés.")
     wait_text("Dado de golpe",".reading-pane")

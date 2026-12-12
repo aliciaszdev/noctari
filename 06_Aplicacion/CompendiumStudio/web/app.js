@@ -5,7 +5,8 @@ const ui = {
   activeJob:null, toast:null, focusSearch:false,
 };
 const $ = id => document.getElementById(id);
-const fmt = new Intl.NumberFormat("es-ES");
+const numberFormats = Object.fromEntries(Object.entries(languages).map(([key,locale])=>[key,new Intl.NumberFormat(locale)]));
+const fmt = {format:value=>numberFormats[language].format(value)};
 const sections = [
   ["inicio","Panel general","home"],["catalogo","Catálogo","book"],["incidencias","Incidencias","alert"],
   ["borradores","Borradores","edit"],["relaciones","Relaciones","link"],["auditorias","Auditorías","audit"],
@@ -31,7 +32,7 @@ const labels = {
   MANUAL_REVIEW:"Revisión manual", EXECUTED:"Ejecutado", SUPERSEDED:"Sustituido",
 };
 const label = value => labels[value] ?? value ?? "Sin dato";
-const count = n => fmt.format(n ?? 0);
+const count = n => numberFormats[language].format(n ?? 0);
 const sectionName = name => sections.find(s => s[0]===name)?.[1] ??
   ({expediente:"Expediente documental",identidad:"Identidad canónica",editor:"Editor de borrador",clases:"Cobertura de clases",
     fichas:"Biblioteca",ficha:"Ficha",traducciones:"Traducciones",glosario:"Glosario",cotejo:"Cotejo documental",
@@ -39,7 +40,7 @@ const sectionName = name => sections.find(s => s[0]===name)?.[1] ??
 const cat = key => ui.info?.categories[key] || label(key);
 const book = key => ui.info?.books[key] || key || "Sin manual";
 const short = value => String(value || "").slice(0,12);
-const day = value => value ? new Date(value).toLocaleString("es-ES",{dateStyle:"medium",timeStyle:"short"}) : "Sin ejecución";
+const day = value => value ? new Date(value).toLocaleString(languages[language],{dateStyle:"medium",timeStyle:"short"}) : "Sin ejecución";
 const pref = (key, fallback) => {
   try { return JSON.parse(localStorage.getItem("noctari."+key)) ?? fallback; } catch { return fallback; }
 };
@@ -54,11 +55,12 @@ function h(tag, props={}, ...children) {
     if (k==="class") node.className = v;
     else if (k.startsWith("on")) node.addEventListener(k.slice(2),v);
     else if (k==="value" || k==="checked") node[k]=v;
+    else if (["aria-label","placeholder","title","alt"].includes(k)&&typeof v==="string") localAttribute(node,k,v);
     else if (v===true) node.setAttribute(k,"");
     else node.setAttribute(k,v);
   }
   node.append(...children.flat(Infinity).filter(x=>x!==null && x!==undefined && typeof x!=="boolean")
-    .map(x=>x instanceof Node ? x : document.createTextNode(String(x))));
+    .map(x=>x instanceof Node ? x : uiText(x)));
   if ("value" in props) node.value=props.value;
   return node;
 }
@@ -101,7 +103,7 @@ const notice = text => h("p",{class:"notice"},text);
 function notify(text,error=false) {
   clearTimeout(ui.toast);
   const target=$("toast");
-  target.textContent=text;
+  setUiText(target,text);
   target.className="toast"+(error?" critical":"");
   target.hidden=false;
   ui.toast=setTimeout(()=>target.hidden=true,6500);
@@ -718,8 +720,8 @@ function editorControl(key,type,value,columns) {
 
 function confirmChange(title,description,purge=false) {
   const dialog=$("confirm");
-  $("confirm-title").textContent=title;
-  $("confirm-copy").textContent=description;
+  setUiText($("confirm-title"),title);
+  setUiText($("confirm-copy"),description);
   $("confirm-label").hidden=!purge;
   $("confirm-word").value="";
   $("confirm-ok").disabled=purge;
@@ -1192,8 +1194,8 @@ async function render() {
   if(params.get("revision")&&ui.info.revisions.some(r=>r.id===params.get("revision"))){
     ui.revision=params.get("revision");$("revision").value=ui.revision;remember("revision",ui.revision);
   }
-  $("crumb").textContent=page==="fichas" && params.get("category") ? cat(params.get("category")) : sectionName(page);
-  document.title=sectionName(page)+" · Compendium Studio";
+  setUiText($("crumb"),page==="fichas" && params.get("category") ? cat(params.get("category")) : sectionName(page));
+  document.title=tr(sectionName(page))+" · Compendium Studio";
   for(const node of $("nav").querySelectorAll("a")){
     const selected = node.dataset.page===selectedArea(page) && (node.dataset.category||"")===(params.get("category")||"")
       && (node.dataset.view||"")===(params.get("view")||(params.get("area")==="canonical"?"canonical":""));

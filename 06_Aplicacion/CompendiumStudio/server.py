@@ -15,6 +15,7 @@ from .audits import AUDITOR, AuditJobs, AuditReports
 from .catalog import Catalog
 from .coverage import class_coverage
 from .editor import Editor
+from .localization import automatic_preview
 from .model import (ACCESS, BOOKS, DATABASE, FIELDS, IDENTITY_ACTIONS, ISSUE_ACTIONS, LINKS, REVISION, WORK,
                     Conflict, Invalid, Missing, compact, number)
 from .workspace import Workspace
@@ -177,7 +178,7 @@ class Handler(BaseHTTPRequestHandler):
         studio = self.studio
         catalog = studio.catalog
         revision = q.get("revision") or REVISION
-        if route in ("/","/app.js","/editor.js","/reading.js","/unified.js","/administration.js","/style.css","/icons.svg"):
+        if route in ("/","/app.js","/editor.js","/reading.js","/unified.js","/administration.js","/localization.js","/style.css","/icons.svg"):
             path = STATIC/("index.html" if route=="/" else route.removeprefix("/"))
             self.reply(path.read_bytes(),mimetypes.guess_type(path)[0] or "application/octet-stream")
             return
@@ -204,7 +205,8 @@ class Handler(BaseHTTPRequestHandler):
             "/api/entity":lambda:catalog.canonical(q.get("id"),q.get("version")),
             "/api/drafts":lambda:studio.workspace.drafts(q),
             "/api/draft":lambda:studio.workspace.draft(q.get("id")),
-            "/api/links":lambda:studio.workspace.links(q.get("ref"),q.get("page",1),q.get("access")=="true"),
+            "/api/links":lambda:studio.workspace.links(q.get("ref"),q.get("page",1),q.get("access")=="true",
+                                                        q.get("revision") or REVISION),
             "/api/audits":lambda:studio.reports.history(q.get("revision")),
             "/api/audit":lambda:studio.reports.details(q.get("run")),
             "/api/job":lambda:studio.jobs.status(q.get("id")),
@@ -218,6 +220,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/studio/normalizations":lambda:studio.editor.normalizations(revision,q),
             "/api/studio/glossary":studio.editor.glossary,
             "/api/studio/translations":lambda:studio.editor.translations(q),
+            "/api/studio/translation-catalogue":lambda:studio.editor.translation_catalogue(q),
         }
         operation = routes.get(route)
         if not operation:
@@ -235,12 +238,15 @@ class Handler(BaseHTTPRequestHandler):
             "/api/cancel":lambda:studio.jobs.cancel(payload.get("id")),
             "/api/studio/sheet":lambda:studio.editor.save(payload),
             "/api/studio/effective":lambda:studio.editor.save_effective(payload),
+            "/api/studio/effective/recover":lambda:studio.editor.recover_effective(payload),
             "/api/studio/impact":lambda:studio.editor.impact(payload),
             "/api/studio/relation":lambda:studio.editor.relate(payload),
             "/api/studio/review":lambda:studio.editor.resolve(payload),
             "/api/studio/normalizations":lambda:studio.editor.normalize_batch(payload),
             "/api/studio/glossary":lambda:studio.editor.save_glossary(payload),
+            "/api/studio/glossary/impact":lambda:studio.editor.glossary_impact(payload),
             "/api/studio/translations":lambda:studio.editor.translate_batch(payload),
+            "/api/studio/translations/preview":lambda:automatic_preview(studio.editor,payload.get("revision") or REVISION,payload),
         }
         operation = operations.get(route)
         if not operation:

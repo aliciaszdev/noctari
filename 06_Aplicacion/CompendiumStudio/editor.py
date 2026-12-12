@@ -8,7 +8,7 @@ import uuid
 from .catalog import unpack
 from .configurations import Configurations
 from .editorial import Editorial
-from . import effective
+from . import effective, localization
 from .inheritance import apply, diff, display_changes
 from .model import REVISION, Conflict, Invalid, Missing, compact, folded, now, number, required
 from .profiles import (ABILITIES, REQUIREMENT_TARGETS, VERIFIED_NAMES, VOCABULARY, ability_modifier,
@@ -25,6 +25,14 @@ GLOSSARY = (
     ("Spell Slot", "Espacio de conjuro", "magic"), ("Attunement", "Sintonización", "magic"),
     ("Finesse", "Sutil", "weapon_property"), ("Versatile", "Versátil", "weapon_property"),
     ("Reach", "Gran alcance", "weapon_property"),
+    ("Constitution", "Constitución", "characteristic"), ("Intelligence", "Inteligencia", "characteristic"),
+    ("Wisdom", "Sabiduría", "characteristic"), ("Charisma", "Carisma", "characteristic"),
+    ("Rage", "Furia", "class_feature"), ("Unarmored Defense", "Defensa sin armadura", "class_feature"),
+    ("Ability Score Improvement", "Mejora de característica", "class_feature"),
+    ("Proficiency Bonus", "Bonificador de competencia", "stat"),
+    ("Temporary Hit Points", "Puntos de golpe temporales", "stat"),
+    ("Opportunity Attack", "Ataque de oportunidad", "action"), ("Concentration", "Concentración", "rule"),
+    ("Ritual", "Ritual", "magic"), ("Loading", "Recarga", "weapon_property"),
 )
 REVIEW_ACTIONS = {
     "correct": "La lectura queda confirmada. La discrepancia reglamentaria continúa abierta.",
@@ -43,6 +51,19 @@ REVIEW_ACTIONS = {
 
 def translation_hash(value):
     return hashlib.sha256((value or "").encode("utf-8")).hexdigest()
+
+
+def stamp_translations(data, prior):
+    current = data["fields"].get("studio_profile",{}).get("translations",{})
+    previous = prior["fields"].get("studio_profile",{}).get("translations",{})
+    for language,source in (("en","es"),("es","en")):
+        translation = current.get(language,{})
+        before = previous.get(language,{})
+        text = translation.get("description")
+        original = current.get(source,{}).get("description")
+        if text and isinstance(original,str) and translation.get("state") in ("reviewed","official"):
+            if (text,translation.get("state"))!=(before.get("description"),before.get("state")):
+                translation["description_original_hash"] = translation_hash(original)
 
 
 class Editor:
@@ -102,10 +123,14 @@ class Editor:
         rows = [row for row in result["rows"] if row["type"]=="canonical"]
         candidates = [row for row in result["rows"] if row["type"]=="candidate"]
         if candidates:
-            with self.catalog.connection() as db:
+            with self.catalog.connection() as db, self.workspace.connection() as work:
                 for row in candidates:
                     document = self.catalog.candidate(db,revision,row["id"])
                     row["profile"] = project(row["category"],document["fields"],"document","es",row["kind"])
+                    saved = effective.current(work,revision,f"candidate:{revision}/{row['id']}","document")
+                    if saved and saved["data"]:
+                        row["profile"].update(saved["data"]["fields"].get("studio_profile",{}))
+                        row["level"] = saved["data"]["fields"].get("level")
         if rows:
             profiles = self.reconciliation.profiles(revision,rows,with_relations=False)
             with self.workspace.connection() as db:
@@ -122,6 +147,7 @@ class Editor:
         data = data or editor_data(profile)
         fields = data["fields"]
         row["name"] = data["name_es"] or data["name_en"] or row["name"]
+        row["name_es"] = data["name_es"] or None
         row["name_en"] = data["name_en"] or None
         if profile["fields"].get("name_es",{}).get("decision")=="corroborated_spacing":
             row["edition_hint"] = row["source_id"]
@@ -141,12 +167,18 @@ class Editor:
         limit = number(query.get("limit",25),1,100,"El tamaño de página")
         categories = (query["category"],) if query.get("category") else ("weapon","armor","shield")
         variants = []
+        term = requested_bonus[1] if requested_bonus else query.get("q","")
+        key = name_key(term)
+        with self.workspace.connection() as db:
+            local = effective.catalogue_names(db,revision)
+        aliases = [identifier for identifier,names in local.items()
+                   if key and any(key in name_key(name) for name in names)]
         for category in categories:
             if category not in ("weapon","armor","shield"):
                 continue
-            filters = dict(query,category=category,page=1,limit=100,q=requested_bonus[1] if requested_bonus else query.get("q",""))
+            filters = dict(query,category=category,page=1,limit=100,q=term,studio="yes")
             while True:
-                listing = self.catalog.list(revision,filters,"canonical")
+                listing = self.catalog.list(revision,filters,"canonical",aliases)
                 profiles = self.reconciliation.profiles(revision,listing["rows"],with_relations=False)
                 for row in listing["rows"]:
                     profile = profiles[row["id"]]
@@ -156,12 +188,13 @@ class Editor:
                     if work and work["data"]:
                         data = work["data"]
                     if not requested_bonus and query.get("variants")=="both":
-                        variants.append(self._list_profile(row,profile))
+                        variants.append(self._list_profile(row,profile,data))
                     for option in self.configurations.options(revision,profile,data):
                         if requested_bonus and option["parameters"].get("bonus")!=int(requested_bonus[2]):
                             continue
                         results,_ = self.configurations.apply(data,option)
-                        variants.append({**row,"id":option["id"],"name":option["name"],"name_en":None,
+                        variants.append({**row,"id":option["id"],"name":option["name"],
+                                         "name_es":results["name_es"],"name_en":results["name_en"],
                                          "profile":results["fields"]["studio_profile"],"configuration":True,
                                          "source_id":option["sources"][0]["source_id"],"level":None})
                 if filters["page"]*filters["limit"]>=listing["total"]:
@@ -190,7 +223,8 @@ class Editor:
             parent = next((row for row in profile["relations"] if row["kind"]=="subclass"
                            and row["category"]=="class" and row["name"]),None)
             if parent:
-                profile["parent_link"] = {"ref":"canonical:"+parent["other"],"name":parent["name"]}
+                profile["parent_link"] = {"ref":"canonical:"+parent["other"],
+                                          **{key:parent[key] for key in ("name","name_es","name_en")}}
         return profile,editor_data(profile)
 
     def _canonical_data(self, revision, identifier, edition=None, include_spell_access=True):
@@ -224,10 +258,6 @@ class Editor:
             work = None
             if pinned and pinned.get("draft_id"):
                 work = {"id":pinned["draft_id"],"version":pinned["draft_version"]}
-            elif pinned is None:
-                work = db.execute("""SELECT id,version FROM current_draft WHERE source_ref=? AND scope='proposal'
-                    AND state IN ('draft','hidden') AND coalesce(json_extract(data,'$.fields._base_edition'),'')=?
-                    ORDER BY updated DESC,id LIMIT 1""",(reference,edition or "")).fetchone()
             if work:
                 fields,category,_ = self._base(db,revision,"draft:"+work["id"],edition,(*seen,reference),
                                                {"draft_version":work["version"]} if pinned else None)
@@ -236,9 +266,15 @@ class Editor:
             return data["fields"],profile["category"],{"edition":profile["edition"]}
         if scope=="candidate":
             source_revision,_,candidate = identifier.partition("/")
+            saved = (effective.current(db,revision,reference,"document",
+                                       pinned["effective_version"] if pinned else None)
+                     if not pinned or pinned.get("effective_version") else None)
             with self.catalog.connection() as original:
                 document = self.catalog.candidate(original,source_revision,candidate)
             data,_ = self._document_data(document)
+            if saved:
+                return (saved["data"].get("fields",data["fields"]),document["category"],
+                        {"edition":"document","effective_version":saved["version"]})
             return data["fields"],document["category"],{}
         if scope=="draft":
             draft = self.workspace._draft(db,identifier)
@@ -279,20 +315,11 @@ class Editor:
                     "base_ref":"canonical:"+profile["id"],"changes":changes,"documents":[]}
         if reference.startswith("canonical:"):
             canonical,data = self._published_data(revision,reference.partition(":")[2],edition,not compact_reading)
-            work = None
             with self.workspace.connection() as db:
-                if canonical["category"] in effective.EDITABLE_CATEGORIES:
-                    work = {"version":0,"history":[],"selected":None}
-                    current = effective.current(db,revision,reference,canonical["edition"] or "")
-                    if current:
-                        work["version"] = current["version"]
-                        work["history"] = effective.revisions(db,revision,reference,current["edition"])
-                    if work_version is not None:
-                        work["selected"] = number(work_version,0,work["version"],"La versión guardada")
-                        current = effective.current(db,revision,reference,canonical["edition"] or "",work["selected"])
-                    if current and current["data"]:
-                        canonical = effective.overlay(canonical,data,current["data"])
-                        data = current["data"]
+                work,saved = effective.selection(db,revision,reference,canonical["edition"] or "",work_version)
+                if saved:
+                    canonical = effective.overlay(canonical,data,saved)
+                    data = saved
                 drafts = self._drafts_for(db,reference)
                 documentary_drafts = [item for candidate in canonical["documents"]
                                       for item in self._drafts_for(db,f"candidate:{revision}/{candidate['id']}")]
@@ -351,14 +378,50 @@ class Editor:
             stale = [lang for lang,original_text in (("en",source_es),("es",source_en))
                      if translations.get(lang,{}).get("description_original_hash") not in
                      (None,translation_hash(original_text))]
+            edit_ref = None
+            if draft["scope"]=="proposal":
+                edit_ref = self._editable_reference(revision,original)
             return {"category":category,"data":data,"draft":draft,"findings":validate(copy.deepcopy(data["fields"])),
                     "approval_findings":approval_findings(category,copy.deepcopy(data["fields"])),
                     "provenance":provenance,"documents":related,"stale_translations":stale,"changes":changes,
-                    "base_ref":original or None,"drafts":drafts,"historical_version":version}
-        editorial = next((row for row in self.editorial.index(parsed_revision)["candidates"] if row["id"]==candidate),None)
+                    "base_ref":original or None,"drafts":drafts,"historical_version":version,"edit_ref":edit_ref}
+        editorial = self.editorial.candidate(parsed_revision,candidate)
+        edit_ref = self._editable_reference(revision,reference,editorial)
+        work = None
+        reading = project(category,document["fields"],"document","es",document["kind"])
+        if edit_ref==reference:
+            with self.workspace.connection() as db:
+                work,saved = effective.selection(db,revision,reference,"document",work_version)
+            if saved:
+                data = saved
+                reading = {**reading,**data["fields"].get("studio_profile",{})}
         return {"category":category,"data":data,"provenance":provenance,"documents":related,
                 "drafts":drafts,"findings":validate(copy.deepcopy(data["fields"])),"normalizations":normalizations,
-                "editorial":editorial,"reading":project(category,document["fields"],"document","es",document["kind"])}
+                "editorial":editorial,"reading":reading,"work":work,"edit_ref":edit_ref}
+
+    def _editable_reference(self, revision, reference, editorial=None):
+        if reference.startswith("canonical:"):
+            return reference
+        if reference.startswith("candidate:"):
+            source_revision,_,identifier = reference.partition(":")[2].partition("/")
+            if source_revision!=revision:
+                return None
+            row = editorial or self.editorial.candidate(revision,identifier)
+            if row and row["state"]=="linked":
+                return "canonical:"+row["canonical_id"]
+            if row and row["state"]=="proposal":
+                return reference
+        return None
+
+    def _edit_base(self, revision, reference, edition):
+        if not isinstance(reference,str) or self._editable_reference(revision,reference)!=reference:
+            raise Invalid("Abre la ficha reconocida para guardar los cambios.")
+        if reference.startswith("canonical:"):
+            profile,data = self._published_data(revision,reference.partition(":")[2],edition,False)
+            return profile["category"],profile["edition"] or "",profile["edition"]==profile["preferred"],data
+        document = self.catalog.candidate_details(revision,reference.partition("/")[2])
+        data,_ = self._document_data(document)
+        return document["category"],"document",True,data
 
     def sheet_links(self, revision, reference, edition, kinds):
         if not reference or not reference.startswith("canonical:"):
@@ -371,6 +434,7 @@ class Editor:
         for row in rows:
             if localized := names.get(row["other"]):
                 row["name"] = localized[0] or localized[1] or row["name"]
+                row["name_es"],row["name_en"] = localized
         spells = sorted({row["other"] for row in rows if row["other"].startswith("spell:")})
         if spells:
             marks = ",".join("?" for _ in spells)
@@ -385,34 +449,84 @@ class Editor:
 
     def save_effective(self, payload):
         ref = payload.get("ref")
-        if not isinstance(ref,str) or not ref.startswith("canonical:"):
-            raise Invalid("Abre una ficha del compendio para guardarla.")
         revision = payload.get("revision") or REVISION
         edition = payload.get("edition")
-        profile,original = self._published_data(revision,ref.partition(":")[2],edition,False)
-        category = profile["category"]
-        if category not in effective.EDITABLE_CATEGORIES:
-            raise Invalid("Esta ficha aún no admite el guardado directo.")
+        category,identity_edition,catalogue,original = self._edit_base(revision,ref,edition)
         restore = payload.get("restore")
         data = None
         if restore is not None:
             restore = number(restore,0,2**53-1,"La versión que quieres restaurar")
         else:
-            data = self.workspace.content(copy.deepcopy(payload.get("data")),category)
+            data = self.workspace.content(copy.deepcopy(payload.get("data")),category,original["fields"])
             effective.validate_work(data,category)
-            if data==original:
-                data = {}
         operations = payload.get("links",[])
         if not isinstance(operations,list) or len(operations)>50 or any(not isinstance(op,dict) for op in operations):
             raise Invalid("Revisa las relaciones pendientes de guardar.")
         with self.workspace.connection(write=True) as db:
-            effective.append(db,revision,ref,profile["edition"] or "",profile["edition"]==profile["preferred"],
+            if data is not None:
+                latest = effective.current(db,revision,ref,identity_edition)
+                stamp_translations(data,(latest and latest["data"]) or original)
+                if data==original:
+                    data = {}
+            effective.append(db,revision,ref,identity_edition,catalogue,
                              payload.get("version"),data,restore)
             if data:
                 self._validate_requirements(db,data)
             for operation in operations:
                 self._save_relation(db,ref,operation)
         return self.sheet(revision,ref,edition,compact_reading=True)
+
+    def recover_effective(self, payload):
+        revision = payload.get("revision") or REVISION
+        reference = required(payload.get("ref"),"la ficha de destino",280)
+        legacy_id = required(payload.get("id"),"la propuesta anterior",40)
+        applying = payload.get("apply") is True
+        category,edition,catalogue,original = self._edit_base(revision,reference,payload.get("edition"))
+        with self.workspace.connection(write=applying) as db:
+            legacy = self.workspace._draft(db,legacy_id)
+            origin = legacy["source_ref"] or ""
+            if (legacy["scope"]!="proposal" or legacy["state"] not in ("draft","hidden")
+                    or self._editable_reference(revision,origin)!=reference):
+                raise Invalid("Esta propuesta histórica no corresponde a la ficha.")
+            version = number(payload.get("source_version"),1,legacy["version"],"La versión de la propuesta")
+            row = db.execute("SELECT data FROM draft_version WHERE draft_id=? AND version=?",(legacy_id,version)).fetchone()
+            proposal = json.loads(row["data"])
+            source_edition = proposal["fields"].pop("_base_edition",None)
+            proposal["fields"].get("studio_profile",{}).pop("editorial",None)
+            baseline = original
+            if origin.startswith("candidate:"):
+                document = self.catalog.candidate_details(revision,origin.partition("/")[2])
+                baseline,_ = self._document_data(document)
+                if origin!=reference:
+                    baseline["name_en"] = original["name_en"]
+            elif source_edition and source_edition!=edition:
+                raise Invalid("Abre la edición de la propuesta para recuperar sus cambios.")
+            current = effective.current(db,revision,reference,edition)
+            target_version = current["version"] if current else 0
+            active = (current and current["data"]) or original
+            selected = payload.get("paths")
+            if selected is not None:
+                if not isinstance(selected,list) or not 1<=len(selected)<=250 or any(
+                        not isinstance(path,list) or not path or any(not isinstance(key,str) for key in path)
+                        for path in selected):
+                    raise Invalid("Selecciona los campos que quieres recuperar.")
+                selected = {tuple(path) for path in selected}
+            merged,changes,conflicts,details = effective.recover(baseline,proposal,active,selected)
+            if applying:
+                if payload.get("source_latest")!=legacy["version"] or payload.get("version")!=target_version:
+                    raise Conflict("La ficha o la propuesta cambió. Vuelve a revisar la recuperación.")
+                if not changes or (conflicts and selected is None) or (
+                        selected is not None and not selected<={tuple(path) for path in changes}):
+                    raise Conflict("La propuesta no se puede recuperar sin resolver las diferencias.")
+                traces = merged["fields"].setdefault("_recovered_proposals",[])
+                traces.append({"id":legacy_id,"version":version})
+                merged = self.workspace.content(merged,category,original["fields"])
+                effective.validate_work(merged,category)
+                stamp_translations(merged,active)
+                self._validate_requirements(db,merged)
+                effective.append(db,revision,reference,edition,catalogue,target_version,merged)
+        return {"changes":changes,"conflicts":conflicts,"details":details,"version":target_version,
+                "source_version":version,"source_latest":legacy["version"],"applied":applying}
 
     def save(self, payload):
         reason = "Edición desde la ficha"
@@ -463,7 +577,7 @@ class Editor:
                             edited[field] = copy.deepcopy(original[field])
                         else:
                             edited.pop(field,None)
-                    effective = self.workspace.content(body,category)
+                    effective = self.workspace.content(body,category,base)
                     instructions = {"revision":fixed,"edition":edition,"pin":pin,
                                     "delta":diff(base,effective["fields"])}
                     payload = dict(payload,data=dict(body,fields={"_inheritance":instructions}))
@@ -502,7 +616,7 @@ class Editor:
         edition = payload.get("edition")
         with self.workspace.connection() as db:
             baseline,category,_ = self._base(db,revision,reference,edition)
-            revised = self.workspace.content(copy.deepcopy(payload.get("data")),category)["fields"]
+            revised = self.workspace.content(copy.deepcopy(payload.get("data")),category,baseline)["fields"]
             options = [reference]
             if reference.startswith("draft:"):
                 base = self.workspace._draft(db,reference.partition(":")[2])
@@ -724,7 +838,26 @@ class Editor:
                      "source":"Vocabulario de Studio"} for i,(en,es,context) in enumerate(GLOSSARY,1)]
         with self.workspace.connection() as db:
             saved = {r["id"]:dict(r) for r in db.execute("SELECT * FROM current_glossary")}
-        return {"rows":sorted(({r["id"]:r for r in builtins} | saved).values(),key=lambda row:folded(row["english"]))}
+        rows = sorted(({r["id"]:r for r in builtins} | saved).values(),key=lambda row:folded(row["english"]))
+        return {"rows":rows}
+
+    def glossary_impact(self, payload):
+        context = required(payload.get("context"),"el contexto",80)
+        en = folded(required(payload.get("english"),"el término en inglés",250))
+        es = folded(required(payload.get("spanish"),"el término en español",250))
+        rows = self.workspace.drafts({"scope":"homebrew","category":context,"q":payload["spanish"],"limit":100})
+        matches = [row for row in rows["rows"] if folded(row["name"])==es and not row["name_en"]]
+        with self.catalog.connection() as db:
+            documented = db.execute("""SELECT count(*) FROM canonical_entity WHERE category=?
+                AND (fold(name_es)=? OR fold(name_en)=?)""",(context,es,en)).fetchone()[0]
+        competing = [row["english"] for row in self.glossary()["rows"] if row["context"]==context
+                     and row["id"]!=payload.get("id") and (folded(row["english"])==en or folded(row["spanish"])==es)]
+        return {"documented_matches":documented,"homebrew_matches_on_page":len(matches),
+                "page_limit":100,"competing":competing}
+
+    def translation_catalogue(self, filters):
+        revision = filters.get("revision") or REVISION
+        return localization.listing(self.workspace,revision,filters,self.editorial.index(revision)["candidates"])
 
     def save_glossary(self, payload):
         identifier = payload.get("id") or uuid.uuid4().hex

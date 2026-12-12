@@ -129,6 +129,7 @@ def for_entities(db, ids, rows=None, include_spell_access=True):
                 continue
             name = labels.get(other,{})
             row = {**group,"other":other,"name":name.get("name_es") or name.get("name_en"),
+                   "name_es":name.get("name_es"),"name_en":name.get("name_en"),
                    "language":"es" if name.get("name_es") else "en" if name.get("name_en") else None,
                    "category":name.get("category") or other.partition(":")[0]}
             result[root].append(row)

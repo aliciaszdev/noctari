@@ -2,6 +2,12 @@
 
 Repositorio oficial [aliciaszdev/noctari](https://github.com/aliciaszdev/noctari).
 
+## Fase 01C.3B.2A · 2026-12-12 · Corrección de A y bloques B y D
+
+- Guardado en la misma ficha para las identidades canónicas y candidaturas reconocidas. Recuperación histórica con comparación y selección de campos.
+- Navegación y editor contextual compartidos. El gestor documental conserva la evidencia, las propuestas y los bloqueos.
+- Selector ES | EN, comparación y edición de traducciones, glosario con impacto e inventario bilingüe reproducible. [Guía y matriz de requisitos](01_Documentacion/Auditorias/FASE_01C3B2A_BD.md)
+
 ## Fase 01C.3B.2A · 2026-12-12 · Bloque A
 
 - Catálogo de criaturas y fichas de criatura, clase, subclase y arma con estadísticas y controles especializados.

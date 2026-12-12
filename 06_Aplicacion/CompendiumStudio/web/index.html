@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Compendium Studio · Noctari</title>
   <link rel="stylesheet" href="/style.css">
+  <script defer src="/localization.js"></script>
   <script defer src="/app.js"></script>
   <script defer src="/unified.js"></script>
   <script defer src="/administration.js"></script>
@@ -32,6 +33,11 @@
         <button id="menu-button" class="icon-button mobile-menu" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="Mostrar navegación"></button>
         <div class="breadcrumb"><span>Studio</span><span class="separator" aria-hidden="true">/</span><strong id="crumb">Panel general</strong></div>
         <button id="quick-search" class="quick-search" type="button"><span id="search-icon"></span><span>Buscar fichas</span><kbd>Ctrl K</kbd></button>
+        <div class="language-switch" role="group" aria-label="Idioma">
+          <button type="button" data-language="es" lang="es" aria-label="Español" aria-pressed="true">ES</button>
+          <span aria-hidden="true">|</span>
+          <button type="button" data-language="en" lang="en" aria-label="Inglés" aria-pressed="false">EN</button>
+        </div>
         <details class="publication-picker">
           <summary>Edición documental</summary>
           <label class="revision-control"><span>Revisión</span><select id="revision" aria-label="Revisión documental"></select></label>

@@ -5,8 +5,9 @@ import uuid
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
+from . import effective
 from .catalog import unpack
-from .model import (ACCESS, FIELDS, IDENTITY_ACTIONS, ISSUE_ACTIONS, LINKS, Conflict, Invalid, Missing,
+from .model import (ACCESS, FIELDS, IDENTITY_ACTIONS, ISSUE_ACTIONS, LINKS, REVISION, Conflict, Invalid, Missing,
                     compact, folded, literal_like, now, number, required)
 from .profiles import approval_findings, validate
 
@@ -81,6 +82,7 @@ class Workspace:
             order = "fold(name),id" if filters.get("sort") == "name" else "updated DESC,id"
             rows = db.execute("""SELECT id,category,scope,state,source_ref,version,updated,
                 coalesce(nullif(json_extract(data,'$.name_es'),''),json_extract(data,'$.name_en')) AS name,
+                json_extract(data,'$.name_es') AS name_es,
                 json_extract(data,'$.name_en') AS name_en,
                 json_extract(data,'$.fields.studio_profile') AS profile,
                 json_extract(data,'$.fields.level') AS level
@@ -113,10 +115,12 @@ class Workspace:
         if prefix=="draft":
             draft = self._draft(db,key)
             return {"id":value,"name":draft["data"]["name_es"] or draft["data"]["name_en"],"category":draft["category"],
+                    "name_es":draft["data"]["name_es"],"name_en":draft["data"]["name_en"],
                     "state":draft["state"],"fields":draft["data"].get("fields",{})}
         if prefix=="canonical":
             entity = self.catalog.canonical(key)
-            return {"id":value,"name":entity["name_es"] or entity["name_en"] or key,"name_en":entity["name_en"],
+            return {"id":value,"name":entity["name_es"] or entity["name_en"] or key,
+                    "name_es":entity["name_es"],"name_en":entity["name_en"],
                     "category":entity["category"],"version":entity.get("version"),
                     "fields":entity.get("record",{}).get("payload",{})}
         if prefix=="candidate":
@@ -125,12 +129,12 @@ class Workspace:
                 raise Invalid("El candidato requiere una revisión documental.")
             with self.catalog.connection() as original:
                 candidate = self.catalog.candidate(original,revision,identifier)
-            return {"id":value,"name":candidate["name"],"category":candidate["category"],"fields":candidate["fields"],
+            return {"id":value,"name":candidate["name"],"name_es":candidate["name"],"category":candidate["category"],"fields":candidate["fields"],
                     "revision":revision,"digest":candidate["digest"],"manual":candidate["source_id"]}
         raise Invalid("Tipo de identificador no admitido.")
 
     @staticmethod
-    def content(payload, category):
+    def content(payload, category, documentary=None):
         if not isinstance(payload,dict) or not isinstance(payload.get("fields",{}),dict):
             raise Invalid("El contenido del borrador debe tener campos estructurados.")
         name = required(payload.get("name_es") or payload.get("name_en"),"el nombre",250)
@@ -142,18 +146,33 @@ class Workspace:
         fields = record["fields"]
         if any(not isinstance(key,str) or not key.strip() or len(key)>120 for key in fields):
             raise Invalid("Hay nombres de campo inválidos.")
-        if category=="spell" and fields.get("level") is not None:
-            fields["level"] = number(fields["level"],0,9,"El nivel del conjuro")
-        if category in ("class","subclass") and fields.get("level") is not None:
-            fields["level"] = number(fields["level"],1,20,"El nivel de clase")
+        # Source snapshots may carry readings outside the editor's typed grammar.
+        # Validate changes while keeping the documentary values that were left alone.
+        checked = fields if documentary is None else {
+            key:value for key,value in fields.items() if key not in documentary or value!=documentary[key]
+        }
+        if category=="spell" and checked.get("level") is not None:
+            checked["level"] = number(checked["level"],0,9,"El nivel del conjuro")
+        if category in ("class","subclass") and checked.get("level") is not None:
+            checked["level"] = number(checked["level"],1,20,"El nivel de clase")
         for key in ("armor_class","hit_points","charges"):
-            if fields.get(key) is not None:
-                fields[key] = number(fields[key],0,10000,key if key!="armor_class" else "La clase de armadura")
-        if isinstance(fields.get("rows"),list) and isinstance(fields.get("column_keys"),list):
+            if checked.get(key) is not None:
+                checked[key] = number(checked[key],0,10000,key if key!="armor_class" else "La clase de armadura")
+        if ((documentary is None or {"rows","column_keys"} & checked.keys()) and
+                isinstance(fields.get("rows"),list) and isinstance(fields.get("column_keys"),list)):
             width = len(fields["column_keys"])
             if any(not isinstance(row,list) or len(row)!=width for row in fields["rows"]):
                 raise Invalid("Todas las filas deben tener la misma cantidad de columnas.")
-        validate(fields)
+        if documentary is not None and isinstance(checked.get("studio_profile"),dict):
+            profile = fields["studio_profile"]
+            original = documentary.get("studio_profile",{})
+            checked["studio_profile"] = {key:value for key,value in profile.items()
+                                         if key not in original or value!=original[key]}
+            validate(checked)
+            checked["studio_profile"] = profile | checked["studio_profile"]
+        else:
+            validate(checked)
+        fields.update(checked)
         return record
 
     def _append(self, db, identifier, version, state, data, reason, previous):
@@ -354,14 +373,19 @@ class Workspace:
                                  expected,reason,now()))
             return unpack(db.execute("SELECT * FROM decision WHERE id=?",(cursor.lastrowid,)).fetchone(),"data")
 
-    def links(self, reference, page=1, access=False):
+    def links(self, reference, page=1, access=False, revision=REVISION):
         with self.connection() as db:
             origin = self.ref(db,reference)
             rows = [unpack(row,"data") for row in db.execute("""SELECT * FROM current_link
                     WHERE source=? OR target=? ORDER BY active DESC,created DESC LIMIT 150""",(reference,reference))]
             for row in rows:
                 other = row["target"] if row["source"]==reference else row["source"]
-                row["other"] = self.ref(db,other)["name"]
+                profile = self.ref(db,other)
+                saved = effective.current(db,revision,other)
+                if saved and saved["data"]:
+                    profile = {**profile,**saved["data"]}
+                row["name_es"],row["name_en"] = profile.get("name_es"),profile.get("name_en")
+                row["other"] = row["name_es"] or row["name_en"] or profile["name"]
                 row["history"] = [unpack(v,"data") for v in db.execute("""
                          SELECT * FROM link_version WHERE link_id=? ORDER BY version DESC""",(row["id"],))]
         canonical = reference.partition(":")[2] if reference.startswith("canonical:") else None

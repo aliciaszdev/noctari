@@ -124,7 +124,7 @@ def test_flows(browser, url, output):
     browser.click("Armas","#nav")
     browser.wait("document.querySelector('main h1')?.textContent==='Armas'")
     browser.field("Buscar","Alabarda")
-    browser.click("AlabardaHalberd")
+    browser.click("Alabarda")
     browser.wait("document.querySelector('main h1')?.textContent==='Alabarda' && document.querySelector('main').innerText.includes('1d10 cortante')")
     browser.wait("document.querySelector('main').innerText.includes('6 libras')")
     browser.capture(output/"02-alabarda.png")
@@ -151,14 +151,14 @@ def test_flows(browser, url, output):
     browser.field("Cantidad","2",context)
     browser.field("Caras","5",context)
     browser.capture(output/"04-componentes.png")
-    browser.click("Guardar borrador")
+    browser.click("Guardar cambios")
     browser.wait("location.hash.includes('draft%3A') && document.querySelector('main h1')?.textContent==="+json.dumps(MARKER))
     draft_hash = browser.evaluate("location.hash")
     browser.wait("document.querySelector('main').innerText.includes('1d10 cortante + 2d5 contundente')")
     browser.command("Page.reload")
     browser.wait("document.querySelector('main').innerText.includes('2d5 contundente')")
     browser.click("Duplicar")
-    browser.click("Guardar borrador")
+    browser.click("Guardar cambios")
     browser.wait("location.hash!=="+json.dumps(draft_hash)+" && document.querySelector('main h1')?.textContent.endsWith('(copia)')")
     browser.click("Historial",".reading-tabs")
     browser.click("Archivar")
@@ -170,7 +170,7 @@ def test_flows(browser, url, output):
 
     route(browser,"#fichas?category=armor")
     browser.field("Buscar","Breastplate")
-    browser.click("CorazaBreastplate")
+    browser.click("Coraza")
     browser.wait("document.querySelector('main h1')?.textContent==='Coraza' && document.querySelector('main').innerText.includes('CA base')")
     covered.append("Búsqueda bilingüe por Breastplate dentro de Armaduras")
 
@@ -193,7 +193,7 @@ def test_flows(browser, url, output):
     browser.click("Alma Divina · Subclases · Divine Soul")
     browser.field("Forma de acceso","always_prepared")
     browser.click("Vincular ficha")
-    browser.click("Guardar borrador")
+    browser.click("Guardar cambios")
     browser.wait("location.hash.includes('draft%3A') && document.querySelector('main h1')?.textContent==='Luz de prueba'")
     browser.click("Editar")
     browser.click("Acceso y requisitos")
@@ -297,8 +297,14 @@ def main(argv=None, flow=test_flows, report_name="NAVEGADOR_01C3B1A.json", allow
                 "--no-first-run","--remote-debugging-port=0","--user-data-dir="+str(profile),"about:blank"],
                 stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,creationflags=flags))
             devtools = profile/"DevToolsActivePort"
-            port = until(lambda:devtools.read_text().splitlines()[0] if devtools.is_file() else None,
-                         "Arranque de Chrome")
+            def debug_port():
+                with suppress(OSError):
+                    lines = devtools.read_text().splitlines()
+                    if lines:
+                        return lines[0]
+                return None
+
+            port = until(debug_port,"Arranque de Chrome")
             def chrome_tab():
                 try:
                     with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list",timeout=2) as response:

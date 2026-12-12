@@ -46,12 +46,15 @@ def disposition(candidate, duplicates, observed_index, labels):
 
 
 def _row(candidate, state, reason, anchor, issues):
-    return {"id":candidate["id"],"name":candidate["name"],"category":candidate["category"],
+    language = candidate.get("language") or "es"
+    return {"id":candidate["id"],"name":candidate["name"],"name_es":candidate["name"] if language=="es" else None,
+            "category":candidate["category"],
             "kind":candidate["kind"],"source_id":candidate["source_id"],"physical":candidate["physical"],
             "printed":candidate["printed"],"digest":candidate["digest"],"status":candidate["status"],
             "canonical_id":candidate["canonical_id"],"origin_version_id":candidate["origin_version_id"],
             "state":state,"reason":reason,"independent_matches":anchor,"has_issues":bool(issues),
-            "critical":issues.get("critical",0),"type":"candidate","name_en":None,
+            "critical":issues.get("critical",0),"type":"candidate","language":language,
+            "name_en":candidate["name"] if language=="en" else None,
             "level":candidate["fields"].get("level"),"challenge":candidate["fields"].get("challenge_rating")}
 
 
@@ -84,7 +87,7 @@ def inventory(catalog,revision):
               WHERE revision_id=? AND status='open' GROUP BY candidate_id,severity""",(revision,)):
             issues[row["candidate_id"]][row["severity"]] = row["n"]
         rows = [dict(row,fields=json.loads(row["fields"])) for row in db.execute(
-            """SELECT c.* FROM pdf_review_candidate_page c JOIN source s ON s.id=c.source_id
+            """SELECT c.*,s.language FROM pdf_review_candidate_page c JOIN source s ON s.id=c.source_id
                WHERE c.revision_id=? AND s.edition='2014' ORDER BY c.source_id,c.physical,c.id""",(revision,))]
     def key(row):
         return row["source_id"],row["category"],name_key(row["name"])
@@ -127,6 +130,14 @@ class Editorial:
     def index(self,revision):
         stat = self.catalog.path.stat()
         return self._index(revision,(stat.st_mtime_ns,stat.st_size))
+
+    @lru_cache(maxsize=8)
+    def _by_id(self, revision, fingerprint):
+        return {row["id"]:row for row in self._index(revision,fingerprint)["candidates"]}
+
+    def candidate(self, revision, identifier):
+        stat = self.catalog.path.stat()
+        return self._by_id(revision,(stat.st_mtime_ns,stat.st_size)).get(identifier)
 
     def _canonical_page(self, revision, filters, state, local_rows, page, limit):
         # Merge lightweight references first. Only the selected page needs record metadata.
@@ -189,7 +200,8 @@ class Editorial:
         result = []
         for page in range(1,10001):
             batch = self.workspace.drafts(dict(query,page=page))
-            result.extend(dict(row,type="draft") for row in batch["rows"])
+            result.extend(dict(row,type="draft") for row in batch["rows"]
+                          if row["scope"]!="proposal" or state in ("drafts","archived"))
             if page*100>=batch["total"]:
                 break
         return result
@@ -203,10 +215,18 @@ class Editorial:
         category,query,manual = filters.get("category"),name_key(filters.get("q")),filters.get("manual")
         level = number(filters["level"],0,20,"El nivel") if filters.get("level") not in ("",None) else None
         challenge = challenge_filter(filters)
-        candidates = [row for row in self.index(revision)["candidates"]
-                      if (not category or row["category"]==category) and (not manual or row["source_id"]==manual)
-                      and (not query or query in name_key(row["name"])) and (level is None or level==row["level"])
-                      and (challenge is None or numeric(row["challenge"])==challenge)]
+        with self.workspace.connection() as work:
+            names = catalogue_names(work,revision,"candidate")
+        candidates = []
+        for row in self.index(revision)["candidates"]:
+            es,en = names.get(revision+"/"+row["id"],(None,None))
+            if query and not any(query in name_key(name) for name in (row["name"],es,en)):
+                continue
+            if ((not category or row["category"]==category) and (not manual or row["source_id"]==manual)
+                    and (level is None or level==row["level"])
+                    and (challenge is None or numeric(row["challenge"])==challenge)):
+                candidates.append(dict(row,name=es or en or row["name"],name_es=es or row["name_es"],
+                                       name_en=en or row["name_en"]))
         if state=="documentary":
             visible = candidates
         elif state in ("all","pending","issues"):

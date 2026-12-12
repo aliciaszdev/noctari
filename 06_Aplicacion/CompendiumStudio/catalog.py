@@ -83,13 +83,13 @@ class Catalog:
                 WHERE revision_id=? GROUP BY category ORDER BY count(*) DESC,category""",(revision,)))
             return summary
 
-    def list(self, revision, filters, area="documentary"):
+    def list(self, revision, filters, area="documentary", alternative_ids=()):
         page = number(filters.get("page",1),1,10000,"La página")
         limit = number(filters.get("limit",25),1,100,"El tamaño de página")
         with self.connection() as db:
             self.revision(db,revision)
             if area=="canonical":
-                sources,columns,criteria,params,ordering = self.canonical_query(filters)
+                sources,columns,criteria,params,ordering = self.canonical_query(filters,alternative_ids)
             else:
                 sources,columns,criteria,params,ordering = self.documentary_query(revision,filters,area)
             where = " WHERE " + " AND ".join(criteria) if criteria else ""

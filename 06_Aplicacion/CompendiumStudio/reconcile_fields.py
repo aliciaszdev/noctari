@@ -28,6 +28,9 @@ SPANISH_ATTACK = re.compile(
 )
 SPANISH_HIT = re.compile(r"^Impacto:\s*\d+\s*\(([^)]+)\)\s+de daño\s+([\wáéíóú]+)\b",re.I)
 REFERENCE_KINDS = {"heading","fragment","reference","alias","localizer"}
+ABILITY_NAMES = {folded(text):key for key,text in ABILITIES.items()} | {key:key for key in ABILITIES}
+FORMULA_ADD = re.compile(r"(\d{1,4}|\d{1,3}d\d{1,4})\s*\+\s*(?:(?:your )?(\w+) modifier|"
+                         r"(?:tu )?modificador de (\w+))",re.I)
 CORE = {
     "class":("hit_die","proficiencies","progression","features","starting_equipment","starting_hp","later_hp"),
     "subclass":("parent","features"), "race":("size","speed","traits"),"subrace":("parent","traits"),
@@ -51,7 +54,22 @@ EDITOR_KEYS = {
     "speed","size","creature_type","alignment","subtype","traits","actions","reactions","bonus_actions","legendary_actions",
     "subclass_levels",
     "saving_throws","skills","languages","attuned","attack_bonus","damage_bonus","magic_ac_bonus",
+    "starting_hp","later_hp","capacity","crew","passengers","cargo_capacity","application","gear_category",
+    "proficiency_bonus","ability_bonuses","benefits","personality","ideals","bonds","flaws","variant_names",
+    "variant_features","condition","table_fields","printed_columns","feature_specific","unit","effect",
 }
+
+
+def typed_formula(value):
+    if not isinstance(value,str) or not (match := FORMULA_ADD.fullmatch(value.strip().rstrip("."))):
+        return value
+    ability = ABILITY_NAMES.get(folded(match[2] or match[3]))
+    if not ability:
+        return value
+    first = match[1].lower().split("d")
+    base = ({"kind":"fixed","value":int(first[0])} if len(first)==1 else
+            {"kind":"dice","count":int(first[0]),"sides":int(first[1])})
+    return [base,{"kind":"ability","ability":ability}]
 
 
 def name_key(value):
@@ -417,8 +435,8 @@ def adapt_playable(data, category):
     die = dice(data.get("hit_dice") or hit_points.get("hit_dice"))
     return {
         "hit_die":bounded_integer(data.get("hit_die"),2,10000) or (die[0]["sides"] if die else None),
-        "starting_hp":hit_points.get("hit_points_at_1st_level"),
-        "later_hp":hit_points.get("hit_points_at_higher_levels"),
+        "starting_hp":typed_formula(hit_points.get("hit_points_at_1st_level")),
+        "later_hp":typed_formula(hit_points.get("hit_points_at_higher_levels")),
         "proficiencies":names(data.get("proficiencies") or data.get("starting_proficiencies")),
         "proficiency_choices":data.get("proficiency_choices"),
         "saving_throws":names(data.get("saving_throws")),

@@ -89,7 +89,7 @@ def source_mark(record, revision=None):
         return {"source_id":record["source_id"],"title":record["title"],"candidate_id":record["id"],
                 "version_id":record["origin_version_id"],"revision":revision,"page":record["physical"],
                 "printed":record["printed"],"digest":record["digest"],"kind":record["kind"],
-                "status":record["status"],"issues":issues,"method":"documentary_match"}
+                "status":record["status"],"issues":issues,"language":record.get("language"),"method":"documentary_match"}
     return {"source_id":record["source_id"],"title":record["title"],"version_id":record["version_id"],
             "page":record["page"],"printed":record["page_printed"],"digest":record["digest"],
             "kind":record["kind"],"status":record["review"],"active":bool(record["active"]),
@@ -158,9 +158,15 @@ def _resolve(field,options):
         "recovered" if method=="historical_record" else "available"
     )
     conflicts = [item for item in distinct if item["rank"]>=initial-12]
+    literals = {}
+    if isinstance(winner,str) and field in ("casting_time","duration","range","material_text"):
+        for _,value,mark in ordered:
+            if mark.get("language") in ("es","en") and _fingerprint(field,value)==_fingerprint(field,winner):
+                literals.setdefault(mark["language"],value)
     return {"value":winner,"sources":chosen,"status":status,
             "method":method,"alternatives":[{k:v for k,v in item.items() if k!="rank"} for item in distinct],
             "conflict":bool(conflicts) and field not in NARRATIVE_KEYS,
+            **({"literals":literals} if literals else {}),
             "decision":"prefer_structured_2014" if method=="structured_record" else method}
 
 

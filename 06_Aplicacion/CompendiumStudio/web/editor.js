@@ -23,14 +23,18 @@ const vocab = name => ui.info.editor.vocabulary[name];
 const ruleChoices = name => ui.info.editor.library[name]||{};
 function damageSummary(items=[]) {
   const damage=items.filter(effect=>effect.kind==="damage"&&effect.terms?.length);
-  const plain=effect=>[termsText(effect.terms),vocab("damage")[effect.damage_type]?.toLowerCase()].filter(Boolean).join(" ");
-  const cumulative=damage.filter(effect=>["base","extra"].includes(effect.mode)).map(plain).join(" + ");
-  const contextual=damage.filter(effect=>!["base","extra"].includes(effect.mode)).map(effect=>{
-    const qualifier=vocab("modes")[effect.mode];
-    return plain(effect)+" ("+qualifier.toLowerCase()+(effect.group?": "+effect.group:"")+")";
+  if(!damage.length)return null;
+  return binding(()=>{
+    const plain=effect=>[formulaText(effect.terms,language),damageTypeText(effect.damage_type)].filter(Boolean).join(" ");
+    const cumulative=damage.filter(effect=>["base","extra"].includes(effect.mode)).map(plain).join(" + ");
+    const contextual=damage.filter(effect=>!["base","extra"].includes(effect.mode)).map(effect=>{
+      const qualifier=tr(vocab("modes")[effect.mode]||"Efecto");
+      return plain(effect)+" ("+qualifier.toLowerCase()+(effect.group?": "+effect.group:"")+")";
+    });
+    return [cumulative,...contextual].filter(Boolean).join(" · ");
   });
-  return [cumulative,...contextual].filter(Boolean).join(" · ");
 }
+const damageTypeText=key=>key?(language==="en"?key:vocab("damage")[key]||key).toLowerCase():"";
 
 function buildStudioNav(container) {
   const choices = pref("navigation-groups",{});
@@ -97,7 +101,6 @@ async function studioLibrary(container,params) {
     fieldLabel("Orden",sort),fieldLabel("Por página",perPage));
   const contextualFilters=h("div",{class:"library-filters library-context"});
   const modeNames={working:"Catálogo",canonical:"Compendio activo",drafts:"Borradores locales"};
-  if(administrationCategories.has(category)&&view!=="canonical")delete modeNames.canonical;
   if(view==="documentary")modeNames.documentary="Expedientes documentales";
   const tabs=makeTabs(Object.entries(modeNames),view,key=>{view=key;drawTabs();refresh(1,true);});
   const tabsHost=h("div",{class:"library-tabs"},tabs);
@@ -132,7 +135,7 @@ async function studioLibrary(container,params) {
   function summaryCells(row) {
     const p=row.profile||{};
     const details={
-      weapon:[damageSummary(p.effects),p.properties?.map(k=>vocab("properties")[k]).join(", "),
+      weapon:[damageSummary(p.effects),p.properties?.length?binding(()=>p.properties.map(k=>tr(vocab("properties")[k]||k)).join(", ")):null,
         measureText(p.cost,vocab("currencies")),measureText(p.weight,vocab("units"))],
       armor:[p.base_ac,p.armor_category&&armorChoices[p.armor_category],measureText(p.cost,vocab("currencies")),measureText(p.weight,vocab("units"))],
       shield:[p.ac_bonus,measureText(p.cost,vocab("currencies")),measureText(p.weight,vocab("units"))],
@@ -150,8 +153,9 @@ async function studioLibrary(container,params) {
     return table(columns,rows.map(row=>{
       const ref=viewReference(row,view);
       const candidate=row.type==="candidate", privateRow=row.type==="draft"||view==="drafts";
-      const hint=row.edition_hint?book(row.edition_hint):row.name_en;
-      const name=sheetLink(ref,h("span",{},row.name,hint&&hint!==row.name?smaller(hint):null),{},"row-link");
+      const es=row.name_es===undefined?row.name:row.name_es;
+      const name=sheetLink(ref,h("span",{},localizedName(es,row.name_en,row.name),
+        row.edition_hint?smaller(book(row.edition_hint)):null,alternateName(es,row.name_en)),{},"row-link");
       const dossier=candidate&&["ambiguous","expediente","unlinked"].includes(row.state);
       const editorialState={proposal:"Propuesta documental",ambiguous:"Identidad por resolver",expediente:"Expediente",
         linked:"Vinculado",unlinked:"Por identificar"};
@@ -162,8 +166,6 @@ async function studioLibrary(container,params) {
           bestiary?row.blocked?chip("Incidencia crítica","warning"):row.completion?.state==="complete"?null:chip("Ficha parcial"):
           view==="documentary"?status(row.status):row.configuration?chip("Configuración"):chip(readingStates[row.completion?.state]||"Identidad"),
         dossier?link("expediente","Revisar",{id:row.id,revision:ui.revision},"text-button"):
-          candidate&&administrationCategories.has(row.category)?
-            link("cotejo","Cotejar",{id:row.id,revision:ui.revision},"text-button"):
           row.configuration?sheetLink(ref,"Comparar",{},"text-button"):sheetLink(ref,"Editar",{mode:"edit"},"text-button")];
     }),category?cat(category):"Fichas");
   }
@@ -223,19 +225,24 @@ const weaponChoices={simple:"Sencilla",martial:"Marcial",custom:"Personalizada"}
 const weaponKinds={melee:"Cuerpo a cuerpo",ranged:"A distancia"};
 const triText=value=>value===undefined||value===null?null:value?"Sí":"No";
 const measureText=(value,units)=>value&&Number.isFinite(value.amount)&&units[value.unit]?
-  fmt.format(value.amount)+" "+units[value.unit].toLowerCase():null;
+  binding(()=>fmt.format(value.amount)+" "+tr(units[value.unit]).toLowerCase()):null;
 const numberInput=(value,min,max,step=1)=>input("",value??"",{type:"number",min,max,step});
 const readNumber=control=>control.value===""?undefined:Number(control.value);
 const nonempty=object=>Object.fromEntries(Object.entries(object).filter(([,v])=>v!==undefined&&v!==""));
 const freshId=()=>crypto.randomUUID();
 
-function termsText(terms=[]) {
+function formulaText(terms,lang) {
   return terms.map(term=>{
     if(term.kind==="dice")return (term.count||"?")+"d"+(term.sides||"?");
-    if(term.kind==="ability")return vocab("abilities")[term.ability]||"característica";
+    if(term.kind==="ability"){
+      const es=vocab("abilities")[term.ability]||"característica";
+      return lang==="en"?(english[es]||es)+" modifier":"modificador de "+es;
+    }
     return String(term.value??"?");
   }).reduce((text,term)=>text ? text+(term.startsWith("-")?" − "+term.slice(1):" + "+term) : term,"");
 }
+
+const localizedFormula=terms=>binding(()=>formulaText(terms,language));
 
 function repeatEditor(title,initial,build,changed,{reorder=false,duplicate=false,addTitle="Añadir"}={}) {
   const list=h("div",{class:"repeat-list"});
@@ -315,7 +322,8 @@ function effectsEditor(initial,changed,defaultKind) {
     function refresh(){
       typeField.hidden=kind.value!=="damage";
       groupField.hidden=!["alternative","replacement"].includes(mode.value);
-      preview.textContent=termsText(formula.get())+(kind.value==="damage"&&type.value?" "+vocab("damage")[type.value].toLowerCase():"");
+      preview.replaceChildren(binding(()=>formulaText(formula.get(),language)+
+        (kind.value==="damage"&&type.value?" "+damageTypeText(type.value):"")));
     }
     const element=h("div",{class:"stack"},h("div",{class:"form-grid"},fieldLabel("Efecto",kind),fieldLabel("Aplicación",mode),
       typeField,groupField,fieldLabel("Condición o excepción",condition,true)),formula.element,preview,
@@ -513,12 +521,13 @@ function typedForm(initial,category,reference,onSave,onImpact=null,section=null,
   const form=h("form",{class:"workspace-form"});
   const messages=h("div",{class:"form-feedback",role:"alert"});
   const dirty=h("span",{class:"meta",role:"status"},"Cambios guardados");
-  function changed(){ui.dirty=true;dirty.textContent="Cambios sin guardar";}
+  function changed(){ui.dirty=true;setUiText(dirty,"Cambios sin guardar");}
   form.addEventListener("input",changed);
   const nameEs=input("name_es",initial.name_es||"",{maxlength:250});
   const nameEn=input("name_en",initial.name_en||"",{maxlength:250});
   const tabs=new Map();
   const getters=[];
+  const tracked=new Set();
   function tab(key,title){
     const body=h("section",{class:"editor-tab",role:"tabpanel",id:"edit-panel-"+key,"aria-label":title,"aria-labelledby":"edit-tab-"+key});
     tabs.set(key,{title,body});
@@ -526,6 +535,7 @@ function typedForm(initial,category,reference,onSave,onImpact=null,section=null,
   }
   function grid(body){const region=h("div",{class:"form-grid"});body.append(region);return region;}
   function setting(parent,store,key,title,control,getValue,full=false) {
+    if(store===data)tracked.add(key);
     parent.append(fieldLabel(title,control,full));
     getters.push(()=>{
       if(control.disabled)return;
@@ -558,6 +568,7 @@ function typedForm(initial,category,reference,onSave,onImpact=null,section=null,
     return setting(parent,store,key,title,control,()=>control.value===""?undefined:control.value==="yes");
   }
   function measurement(parent,key,title,options) {
+    tracked.add(key);
     const initialMeasure=data[key]||{};
     const value=numberInput(initialMeasure.amount,0,1e9,"any");
     const unit=select("",Object.entries(options),initialMeasure.unit||Object.keys(options)[0]);
@@ -568,6 +579,7 @@ function typedForm(initial,category,reference,onSave,onImpact=null,section=null,
     return area;
   }
   function repeat(body,key,title,build,legacy=[],options={}) {
+    tracked.add(key);
     const widget=repeatEditor(title,data[key]??legacy,build,changed,{addTitle:"Añadir",...options});
     body.append(widget.element);
     getters.push(()=>{data[key]=widget.get();});
@@ -652,7 +664,7 @@ function typedForm(initial,category,reference,onSave,onImpact=null,section=null,
       typeof fields.higher_levels==="string"?fields.higher_levels:
         Array.isArray(fields.higher_levels)&&fields.higher_levels.every(v=>typeof v==="string")?fields.higher_levels.join("\n"):"");
   }
-  if(category==="creature"||category==="npc"){
+  if(["creature","npc","summon"].includes(category)){
     function taxonomy(key,title,library,raw){
       const options=ruleChoices(library);
       const observed=data[key]||raw;
@@ -735,7 +747,19 @@ function typedForm(initial,category,reference,onSave,onImpact=null,section=null,
         const name=input("",row.name||"");
         const description=h("textarea",{value:row.text||[row.desc].flat().filter(Boolean).join("\n")});
         const heading=h("div",{class:"form-grid"},fieldLabel("Nombre",name),fieldLabel("Descripción",description,true));
-        if(key==="traits")return {element:heading,get:()=>({...row,id,name:name.value,text:description.value})};
+        const languages=["es","en"].map(lang=>({
+          lang,name:input("",row["name_"+lang]||""),
+          description:h("textarea",{value:row["text_"+lang]||""}),
+        }));
+        const descriptions=h("details",{},h("summary",{},"Traducciones del componente"),
+          h("div",{class:"translation-columns"},languages.map(({lang,name,description})=>
+            h("fieldset",{class:"editor-set"},h("legend",{},lang==="es"?"Español":"Inglés"),
+              fieldLabel("Nombre",name),fieldLabel("Descripción",description)))));
+        const localized=()=>Object.fromEntries(languages.flatMap(({lang,name,description})=>[
+          ["name_"+lang,name.value.trim()||undefined],["text_"+lang,description.value.trim()||undefined],
+        ]));
+        if(key==="traits")return {element:h("div",{class:"stack"},heading,descriptions),
+          get:()=>({...row,id,name:name.value,text:description.value,...localized()})};
         const kind=select("",opt("Sin especificar",{melee:"Cuerpo a cuerpo",ranged:"A distancia",spell:"Conjuro",
           saving_throw:"Salvación",other:"Otra acción"}),row.attack_type||"");
         const attack=numberInput(row.attack_bonus,-30,30);
@@ -746,7 +770,8 @@ function typedForm(initial,category,reference,onSave,onImpact=null,section=null,
         const action=h("details",{},h("summary",{},"Ataque, daño y condiciones"),h("div",{class:"form-grid"},
           fieldLabel("Tipo de ataque",kind),fieldLabel("Bonificador al ataque",attack),
           details.map(item=>fieldLabel(item.label,item.control))),effects.element);
-        return {element:h("div",{class:"stack"},heading,action),get:()=>({...row,id,name:name.value,text:description.value,
+        return {element:h("div",{class:"stack"},heading,action,descriptions),
+          get:()=>({...row,id,name:name.value,text:description.value,...localized(),
           attack_type:kind.value,attack_bonus:readNumber(attack),effects:effects.get(),
           ...Object.fromEntries(details.map(({field,control})=>[field,control.value||row[field]]))})};
       },Array.isArray(legacy)?legacy:[],{reorder:true,duplicate:true});
@@ -803,6 +828,51 @@ function typedForm(initial,category,reference,onSave,onImpact=null,section=null,
     text(details,fields,"rarity","Rareza");
     toggle(details,data,"attuned","Requiere sintonización");
     amount(details,fields,"charges","Cargas",0,10000);
+  }
+  const supplemental={
+    class:{general:["starting_hp","later_hp"]},
+    race:{movement:["size","speed"],traits:["ability_bonuses"]},
+    subrace:{traits:["ability_bonuses"]},
+    lineage:{movement:["size","speed"],traits:["ability_bonuses"]},
+    background:{personality:["personality","ideals","bonds","flaws"]},
+    feat:{traits:["benefits"]},
+    equipment:{properties:["gear_category"]},
+    tool:{properties:["gear_category"]},
+    vehicle:{properties:["capacity","crew","passengers","cargo_capacity","speed"]},
+    poison:{properties:["application"]},
+    progression:{progression:["proficiency_bonus"]},
+    class_feature:{general:["level"],traits:["feature_specific"]},
+    racial_trait:{traits:["feature_specific"]},
+    condition:{effects:["condition"]},
+    trap:{effects:["effect","unit"]},
+    hazard:{effects:["effect","unit"]},
+    rest:{effects:["effect","unit"]},
+    resource:{effects:["effect","unit"]},
+    disease:{effects:["effect","condition"]},
+    transformation:{effects:["effect","condition"]},
+    rule:{effects:["effect","unit"]},
+    rule_section:{effects:["effect","unit"]},
+  };
+  for(const [section,keys] of Object.entries(supplemental[category]||{})){
+    const body=grid(tabs.get(section)?.body||tab(section,sheetModules[section]?.[0]||"Otros datos"));
+    for(const key of keys.filter(key=>!tracked.has(key))){
+      const store=key==="level"?fields:data;
+      const value=store[key],title=unifiedLabels[key]||sheetModules[section]?.[0]||"Datos principales";
+      if(["starting_hp","later_hp"].includes(key)&&(!value||Array.isArray(value))){
+        const formula=formulaEditor(value||[],changed);
+        body.append(h("fieldset",{class:"editor-set"},h("legend",{},title),formula.element));
+        getters.push(()=>{data[key]=formula.get();});
+      }else if(key==="level"){
+        amount(body,store,key,title,0,20);
+      }else if(typeof value==="number"||["crew","passengers","proficiency_bonus"].includes(key)&&value===undefined){
+        amount(body,store,key,title,0,1000000);
+      }else if(Array.isArray(value)&&value.every(item=>typeof item==="string")){
+        const control=h("textarea",{value:value.join("\n")});
+        setting(body,data,key,title,control,()=>fromLines(control.value),true);
+      }else if(value===undefined||typeof value==="string"){
+        text(body,data,key,title);
+      }
+    }
   }
   if(["weapon","spell","creature","npc","poison","trap","hazard","magic_item","class_feature","racial_trait","feat"].includes(category)){
     const effects=effectsEditor(data.effects||[],changed,"damage");
@@ -973,52 +1043,61 @@ async function studioSheet(container,params) {
     {category:params.get("category"),data:{name_es:"",name_en:"",fields:{}}};
   const {category,data,draft,provenance}=loaded;
   if(!ui.info.categories[category])throw new Error("Selecciona una categoría de la biblioteca.");
-  const editing=mode==="edit"||mode==="variant"||mode==="duplicate"||!reference;
+  const editing=mode==="edit"||mode==="proposal"||mode==="variant"||mode==="duplicate"||!reference;
   const direct=Boolean(loaded.work&&mode==="edit");
-  const administration=administrationCategories.has(category)&&Boolean(loaded.unified||loaded.configuration);
   const scope=mode==="variant"?"variant":mode==="duplicate"?"homebrew":draft?.scope||(reference?"proposal":"homebrew");
   const sourceRef=loaded.configuration?loaded.base_ref:reference;
-  if(reference&&mode==="edit"&&!draft&&!direct){
+  if(mode==="edit"&&loaded.edit_ref&&loaded.edit_ref!==reference){
+    history.replaceState(null,"",href("ficha",{ref:loaded.edit_ref,mode:"edit",tab,edition:draft?edition:undefined}));
+    return render();
+  }
+  if(reference&&mode==="proposal"&&!draft){
     const existing=loaded.drafts?.find(item=>item.scope==="proposal"&&(item.edition||null)===edition);
-    if(existing){history.replaceState(null,"",href("ficha",{ref:"draft:"+existing.id,mode:"edit",tab}));return render();}
+    if(existing){history.replaceState(null,"",href("ficha",{ref:"draft:"+existing.id,mode:"proposal",tab}));return render();}
   }
   const lookup=h("a",{class:"text-button",href:libraryOrigins.get(category)||
     href("fichas",{category,view:draft?"drafts":undefined})},cat(category));
   const title=data.name_es||data.name_en||entityNames[category]||"Nueva ficha";
   const facts=loaded.unified?.fields||{};
-  const subtitle=administration?[
+  const subtitle=[
     category==="creature"?creatureType(facts):
-      category==="weapon"?[weaponChoices[facts.weapon_category?.value],weaponKinds[facts.weapon_kind?.value]].filter(Boolean).join(" · "):
-      category==="class"&&facts.hit_die?"Dado de golpe d"+facts.hit_die.value:null,
-    loaded.unified?.parent_link?sheetLink(loaded.unified.parent_link.ref,loaded.unified.parent_link.name):null,
-  ].filter(Boolean).flatMap((piece,index)=>index?[" · ",piece]:[piece]):
-    [cat(category),draft?label(draft.scope):sourceRef?label(provenance?.status||"documented"):"Homebrew"].join(" · ");
+      category==="weapon"?[weaponChoices[facts.weapon_category?.value],weaponKinds[facts.weapon_kind?.value]]
+        .filter(Boolean).flatMap((piece,index)=>index?[" · ",piece]:[piece]):
+      category==="class"&&facts.hit_die?localeMessage("Dado de golpe d"+facts.hit_die.value,"Hit die d"+facts.hit_die.value):null,
+    loaded.unified?.parent_link?sheetLink(loaded.unified.parent_link.ref,
+      localizedName(loaded.unified.parent_link.name_es,loaded.unified.parent_link.name_en,loaded.unified.parent_link.name)):null,
+    draft?label(draft.scope):null,
+  ].filter(Boolean).flatMap((piece,index)=>index?[" · ",piece]:[piece]);
   const buttons=[];
   if(reference&&editing)buttons.push(sheetLink(reference,"Volver a la ficha",{edition,tab},"button"));
-  const documentary=reference?.startsWith("candidate:")&&administrationCategories.has(category);
-  const editable=reference&&!documentary&&!loaded.configuration&&!loaded.historical_version&&loaded.work?.selected==null&&
+  const editable=reference&&(loaded.work||loaded.edit_ref||draft?.scope==="homebrew"||draft?.scope==="variant")&&
+    !loaded.configuration&&!loaded.historical_version&&loaded.work?.selected==null&&
     (!draft||["draft","hidden"].includes(draft.state));
   if(reference&&!editing){
-    if(editable)buttons.push(sheetLink(reference,"Editar",{mode:"edit",edition,tab},"primary button"));
+    if(editable)buttons.push(sheetLink(loaded.edit_ref||reference,"Editar",{mode:"edit",edition,tab},"primary button"));
     if(!loaded.configuration)buttons.push(sheetLink(reference,"Duplicar",{mode:"duplicate",edition},"button"));
     if(!loaded.historical_version)buttons.push(sheetLink(reference,"Crear variante",{mode:"variant",edition},"button"));
   }
-  if(administration)container.classList.add("administration");
-  container.append(h("div",{class:"sheet-origin"},lookup),heading(title,subtitle,buttons));
+  container.classList.add("administration");
+  container.append(h("div",{class:"sheet-origin"},lookup),
+    heading([localizedName(data.name_es,data.name_en,title),alternateName(data.name_es,data.name_en)],
+      subtitle.flat(Infinity).filter(Boolean).length?subtitle:null,buttons));
   if(editing){
     if(draft&&mode==="edit"&&!["draft","hidden"].includes(draft.state)){
       container.append(notice("Restaura la ficha antes de editarla."),sheetLink(reference,"Volver a la ficha",{},"button"));return;
     }
-    if(!["weapon","armor","shield","spell","creature","class","subclass","magic_item","table"].includes(category))
-      container.append(notice("Esta categoría admite nombre, descripción, traducciones y los campos disponibles en cada pestaña."));
+    if(mode==="edit"&&reference&&!editable){
+      container.append(notice("Consulta la fuente en el expediente documental."));return;
+    }
     const initial=mode==="duplicate"?{...data,name_es:title+" (copia)"}:data;
-    const editingDraft=draft&&mode==="edit";
+    const editingDraft=draft&&(mode==="edit"||mode==="proposal");
+    const working=direct||scope!=="proposal";
     container.append(typedForm(initial,category,editingDraft||direct?reference:null,async(values,links)=>{
       if(direct){
         if(loaded.work.selected!==null)throw new Error("Abre la versión actual para editar la ficha.");
         const abilitiesChanged=JSON.stringify(values.fields.studio_profile?.abilities)!==
           JSON.stringify(data.fields.studio_profile?.abilities);
-        if(abilitiesChanged&&loaded.unified?.fields.abilities?.status==="blocked"&&
+        if(abilitiesChanged&&(loaded.unified?.fields.abilities?.status==="blocked"||loaded.editorial?.critical)&&
            !await confirmChange("Guardar la característica de trabajo","La incidencia de la publicación seguirá visible."))return;
         if(JSON.stringify(values.fields)!==JSON.stringify(data.fields)){
           const impact=await request("/api/studio/impact",{},{
@@ -1039,17 +1118,16 @@ async function studioSheet(container,params) {
         id:editingDraft?draft.id:undefined,version:editingDraft?draft.version:undefined,
         scope,category,source_ref:editingDraft?undefined:sourceRef,data:values,links,edition,revision:ui.revision,
       });
-      notify(saved.findings.length?"Borrador guardado. Hay campos por revisar.":"Borrador guardado.");
+      notify(working?"Cambios guardados.":saved.findings.length?"Borrador guardado. Hay campos por revisar.":"Borrador guardado.");
       ui.dirty=false;
       const destination=href("ficha",{ref:"draft:"+saved.draft.id,tab});
       if(location.hash===destination)await render();else location.hash=destination;
     },reference&&!loaded.configuration?values=>request("/api/studio/impact",{},{
       ref:sourceRef,data:values,edition,revision:ui.revision,
     }):null,category==="subclass"&&tab==="traits"?"progression":editModule[tab],
-    reference?href("ficha",{ref:reference,edition,tab}):null,direct));
+    reference?href("ficha",{ref:reference,edition,tab}):null,working));
     return;
   }
-  if(!administration&&data.name_en&&data.name_en!==title)container.append(h("p",{class:"sheet-subtitle"},data.name_en));
   if(loaded.configuration){container.append(variantComparison(loaded));return;}
   function compareVariant(){
     if(!loaded.changes||!draft)return null;
@@ -1089,7 +1167,7 @@ async function studioReview(container,params) {
   frame.style.setProperty("--viewer",(pref("split",108)/100)+"fr");
   const actions=[
     sheetLink(reference,"Volver a la ficha",{},"button"),
-    administrationCategories.has(record.category)?sheetLink(reference,"Preparar propuesta documental",{mode:"edit"},"button"):null,
+    sheetLink(reference,"Preparar propuesta documental",{mode:"proposal"},"button"),
     link("expediente","Expediente avanzado",sourceParameters(source),"button"),
   ];
   async function evidence(issue){
@@ -1206,7 +1284,7 @@ async function normalizationPage(container) {
   await load();
 }
 
-async function translationsPage(container) {
+async function glossarySuggestions(container) {
   const category=select("",opt("Todas",ui.info.categories),"");
   const results=h("div",{class:"stack"});
   async function load(page=1){
@@ -1238,8 +1316,165 @@ async function translationsPage(container) {
         h("div",{class:"panel-body"},apply)]));
   }
   category.addEventListener("change",()=>load().catch(error=>notify(error.message,true)));
-  container.append(heading("Traducciones","Edita los nombres y las descripciones desde la ficha. Revisa aquí la cobertura y las propuestas locales.",
-    [link("glosario","Abrir glosario",{},"button")]),h("div",{class:"utility-filter"},fieldLabel("Categoría",category)),results);
+  container.append(heading("Propuestas del glosario local",null,
+    [link("traducciones","Volver a Traducciones",{},"button")]),h("div",{class:"utility-filter"},fieldLabel("Categoría",category)),results);
+  await load();
+}
+
+async function translationsPage(container,params) {
+  if(params.get("view")==="glossary")return glossarySuggestions(container);
+  const category=select("category",opt("Todas",ui.info.categories),"");
+  const manual=select("manual",[["","Todos los manuales"]],"");
+  const query=input("q","",{type:"search",placeholder:"Nombre o alias"});
+  const field=select("field",opt("Todos",{name:"Nombre",description:"Descripción",components:"Componentes"}),"");
+  const side=select("lang",opt("Ambos idiomas",{es:"Español",en:"Inglés"}),"");
+  const state=select("state",opt("Todos",{absent:"Ausentes",machine:"Automáticas",reviewed:"Revisadas",
+    official:"Oficiales",personal:"Personales",pending:"Pendientes",stale:"Desactualizadas",conflicts:"Conflictos"}),"");
+  const results=h("div",{class:"stack"});
+  const comparison=h("div",{class:"stack"});
+  let serial=0,proposals=[];
+  async function compare(row,edits=[]){
+    if(ui.dirty&&!await confirmChange("Cambiar de ficha","Se descartarán los cambios sin guardar."))return;
+    ui.dirty=false;
+    const sheet=await request("/api/studio/sheet",{revision:ui.revision,ref:row.ref,display:"compact"});
+    const version=sheet.work?.version??sheet.draft?.version;
+    edits=edits.filter(edit=>edit.version===version);
+    const original=sheet.data;
+    const form=h("form",{class:"panel-body"});
+    const editors=new Map();
+    const context=original.fields.studio_profile?.translations||{};
+    const columns=["es","en"].map(lang=>{
+      const source=context[lang]||{};
+      const machine=edits.filter(edit=>edit.target===lang&&edit.path.length===1);
+      const name=input("name_"+lang,machine.find(edit=>edit.path[0]==="name")?.proposed??original["name_"+lang],{maxlength:250});
+      const description=h("textarea",{name:"description_"+lang,
+        value:machine.find(edit=>edit.path[0]==="description")?.proposed??source.description??""});
+      const status=select("state_"+lang,Object.entries(vocab("translations")),machine.length?"machine":source.state||"personal");
+      const provenance=input("source_"+lang,machine.length?"Argos Translate":source.source||"");
+      editors.set(lang,{name,description,status,provenance});
+      return h("fieldset",{class:"editor-set",lang},h("legend",{},lang==="es"?"Español":"Inglés"),
+        fieldLabel("Nombre",name),fieldLabel("Descripción",description),
+        fieldLabel("Estado",status),fieldLabel("Procedencia",provenance),
+        h("p",{class:"meta"},"Componentes documentados"," · ",
+          count(Object.values(row.components).filter(languages=>languages.includes(lang)).length)));
+    });
+    const components=[];
+    for(const key of ["traits","actions","bonus_actions","reactions","legendary_actions"]){
+      const group=original.fields.studio_profile?.[key];
+      if(!Array.isArray(group))continue;
+      for(const [index,item] of group.entries()){
+        if(!item?.name)continue;
+        const editors=["es","en"].map(lang=>{
+          const suggestions=edits.filter(edit=>edit.target===lang&&edit.path[0]===key&&edit.path[1]===index);
+          const name=input("",suggestions.find(edit=>edit.path[2]==="name")?.proposed??item["name_"+lang]??"",{maxlength:250});
+          const text=h("textarea",{value:suggestions.find(edit=>edit.path[2]==="text")?.proposed??item["text_"+lang]??""});
+          return {lang,name,text,machine:suggestions.length>0};
+        });
+        components.push({key,index,editors,element:h("details",{},h("summary",{},contentText(item.name)),
+          h("div",{class:"translation-columns"},editors.map(({lang,name,text})=>
+            h("fieldset",{class:"editor-set"},h("legend",{},lang==="es"?"Español":"Inglés"),
+              fieldLabel("Nombre",name),fieldLabel("Descripción",text)))))});
+      }
+    }
+    const submit=h("button",{type:"submit",class:"primary"},"Guardar cambios");
+    form.append(h("div",{class:"translation-columns"},columns),
+      ...(components.length?[h("details",{},h("summary",{},"Traducciones del componente"),components.map(row=>row.element))]:[]),
+      h("div",{class:"actions"},submit,sheetLink(row.ref,"Abrir ficha completa",{tab:"translations"},"button")));
+    form.addEventListener("input",()=>ui.dirty=true);
+    if(edits.length)ui.dirty=true;
+    form.addEventListener("submit",async event=>{
+      event.preventDefault();
+      const data=structuredClone(original);
+      const texts=(data.fields.studio_profile??={}).translations??={};
+      for(const [lang,controls] of editors){
+        data["name_"+lang]=controls.name.value.trim();
+        const description=controls.description.value.trim(),source=controls.provenance.value.trim();
+        const current=texts[lang]||{};
+        if(description!==(current.description||"")||source!==(current.source||"")||
+           controls.status.value!==(current.state||"personal")||data["name_"+lang]!==original["name_"+lang]){
+          texts[lang]={...current,description,state:controls.status.value,source};
+        }
+      }
+      for(const {key,index,editors} of components){
+        const component=data.fields.studio_profile[key][index];
+        for(const {lang,name,text,machine} of editors){
+          const nameKey="name_"+lang,textKey="text_"+lang;
+          if(name.value.trim()===(component[nameKey]||"")&&text.value.trim()===(component[textKey]||""))continue;
+          component[nameKey]=name.value.trim();
+          component[textKey]=text.value.trim();
+          component["translation_"+lang]=machine?{state:"machine",source:"Argos Translate"}:{state:"personal"};
+        }
+      }
+      submit.disabled=true;
+      try{
+        if(sheet.work)await request("/api/studio/effective",{},{revision:ui.revision,ref:row.ref,version:sheet.work.version,data});
+        else await request("/api/studio/sheet",{},{revision:ui.revision,id:sheet.draft.id,version:sheet.draft.version,data});
+        proposals=proposals.filter(edit=>edit.ref!==row.ref);
+        ui.dirty=false;
+        notify("Cambios guardados.");
+        await compare(row);
+        await load();
+      }catch(error){notify(error.message,true);}
+      finally{submit.disabled=false;}
+    });
+    comparison.replaceChildren(panel(localizedName(original.name_es,original.name_en),null,form));
+    comparison.scrollIntoView({block:"start"});
+  }
+  async function load(page=1){
+    const ticket=++serial;
+    results.setAttribute("aria-busy","true");
+    try {
+      const data=await request("/api/studio/translation-catalogue",{revision:ui.revision,page,
+        category:category.value,manual:manual.value,q:query.value.trim(),field:field.value,lang:side.value,state:state.value});
+      if(ticket!==serial)return;
+      if(manual.options.length===1)for(const id of data.manuals)manual.append(h("option",{value:id},book(id)));
+      const selected=new Set();
+      const tools=h("div",{class:"actions"});
+      if(data.translation_pairs.length){
+        const languages=select("target",data.translation_pairs.map(([,lang])=>[lang,lang==="en"?"Inglés":"Español"]));
+        const retry=input("retry",null,{type:"checkbox"});
+        const preview=act("Previsualizar traducción automática",async()=>{
+          const batch=await request("/api/studio/translations/preview",{},{revision:ui.revision,target:languages.value,
+            refs:[...selected],retry:retry.checked});
+          proposals=proposals.filter(edit=>!selected.has(edit.ref)).concat(batch.rows);
+          if(!batch.rows.length)notify("No hay textos pendientes compatibles en la selección.");
+          if(batch.limit_reached)notify("El lote alcanzó el límite de propuestas. Revisa los resultados antes de continuar.");
+          await load(page);
+        });
+        preview.disabled=true;
+        tools.append(fieldLabel("Idioma de destino",languages),h("label",{},retry,"Reintentar traducciones automáticas"),preview);
+        tools.update=()=>preview.disabled=!selected.size||selected.size>10;
+      }else tools.append(h("p",{class:"meta"},"Traducción automática pendiente de un modelo local."));
+      const rows=data.rows.map(row=>{
+        const es=row.languages.es,en=row.languages.en;
+        const editing=act("Comparar y editar",()=>compare(row,proposals.filter(edit=>edit.ref===row.ref)),"text-button");
+        editing.dataset.reference=row.ref;
+        return [
+          data.translation_pairs.length?h("input",{type:"checkbox","aria-label":"Seleccionar ficha",onchange:event=>{
+            if(event.target.checked)selected.add(row.ref);else selected.delete(row.ref);
+            tools.update();
+          }}):null,
+          cat(row.category),es.name?contentText(es.name):"Pendiente",en.name?contentText(en.name):"Pendiente",
+          h("span",{},es.description?"ES":"—"," / ",en.description?"EN":"—"),
+          count(Object.keys(row.components).length),row.conflicts.length?chip("Conflictos","warning"):null,editing,
+        ];
+      });
+      function pair(key,total){return count(data.coverage[key]||0)+" / "+count(data.coverage[total]||0);}
+      results.replaceChildren(panel("Cobertura",null,table(["Contenido","Español","Inglés"],[
+        ["Nombres",pair("names_es","entities"),pair("names_en","entities")],
+        ["Descripciones",pair("descriptions_es","descriptions_applicable"),pair("descriptions_en","descriptions_applicable")],
+        ["Grupos de componentes",pair("components_es","component_fields"),pair("components_en","component_fields")],
+      ])),panel("Fichas",null,[table(["","Categoría","Nombre en español","Nombre en inglés","Descripciones",
+        "Componentes","Estado","Acciones"],rows),studioPager(data,load),h("div",{class:"panel-body"},tools)]));
+    }finally{if(ticket===serial)results.setAttribute("aria-busy","false");}
+  }
+  container.append(heading("Traducciones","Compara los textos de cada ficha y consulta su procedencia.",
+    [link("glosario","Abrir glosario",{},"button"),link("traducciones","Propuestas del glosario local",{view:"glossary"},"button")]),
+    localeOptions(),h("form",{class:"utility-filter",onsubmit:event=>{event.preventDefault();load().catch(error=>notify(error.message,true));}},
+      fieldLabel("Entidad",query),fieldLabel("Categoría",category),fieldLabel("Manual",manual),
+      fieldLabel("Campo",field),fieldLabel("Idioma",side),fieldLabel("Estado",state),
+      h("button",{type:"submit",class:"primary"},"Buscar")),comparison,results);
+  for(const control of [category,manual,field,side,state])control.addEventListener("change",()=>load().catch(error=>notify(error.message,true)));
   await load();
 }
 
@@ -1259,6 +1494,15 @@ async function glossaryPage(container) {
     const es=input("spanish",row.spanish||"",{required:true});
     const context=select("",opt("Seleccionar contexto",names),row.context||"",{required:true});
     const source=input("source",row.source||"",{required:true});
+    const impact=h("div",{class:"stack"});
+    const preview=act("Previsualizar impacto",async()=>{
+      const matches=await request("/api/studio/glossary/impact",{},{
+        id:row.id,english:en.value,spanish:es.value,context:context.value,
+      });
+      impact.replaceChildren(h("p",{},"Coincidencias documentadas"," · ",count(matches.documented_matches)),
+        h("p",{},"Homebrew sin nombre inglés en la página"," · ",count(matches.homebrew_matches_on_page)),
+        h("p",{},"Términos en conflicto"," · ",matches.competing.length?contentText(matches.competing.join(", ")):"Ninguno"));
+    });
     const submit=h("button",{type:"submit",class:"primary"},"Guardar término");
     editor.replaceChildren(panel(row.id?"Editar término":"Nuevo término",null,
       h("form",{class:"form-grid panel-body",onsubmit:async event=>{
@@ -1270,7 +1514,8 @@ async function glossaryPage(container) {
           editor.replaceChildren();await refresh();notify("Término guardado.");
         }catch(error){notify(error.message,true);}finally{submit.disabled=false;}
       }},fieldLabel("Inglés",en),fieldLabel("Español",es),fieldLabel("Contexto",context),
-      fieldLabel("Procedencia",source),h("div",{class:"actions span"},submit,act("Cancelar",()=>editor.replaceChildren())))));
+      fieldLabel("Procedencia",source),h("div",{class:"actions span"},submit,preview,act("Cancelar",()=>editor.replaceChildren())),
+      impact)));
     en.focus();
   }
   container.append(heading("Glosario","Las equivalencias se aplican en su contexto. Revisa las propuestas antes de guardarlas.",
@@ -1323,4 +1568,5 @@ function firstSteps(container) {
 const editorRoutes={inicio:studioHome,fichas:studioLibrary,ficha:studioSheet,cotejo:studioReview,fuente:sourcePage,
   normalizaciones:normalizationPage,traducciones:translationsPage,glosario:glossaryPage,ayuda:firstSteps};
 
+setupLocale();
 start();

@@ -105,6 +105,10 @@ function privateReading(result) {
   const profile=data.fields.studio_profile||{};
   const mark=provenance?{...provenance,candidate_id:provenance.id,revision:provenance.revision_id,page:provenance.physical}:null;
   const raw={...data.fields,...result.reading,...profile};
+  for(const lang of ["es","en"]){
+    if(profile.translations?.[lang]?.description)
+      raw["description_"+lang]=profile.translations[lang].description.split(/\n\s*\n/);
+  }
   if(profile.starting_gear)raw.starting_equipment=profile.starting_gear;
   if(profile.work_description)raw.description_es=[profile.work_description];
   if(!raw.description_es&&Array.isArray(raw.paragraphs))raw.description_es=raw.paragraphs;
@@ -119,7 +123,7 @@ function privateReading(result) {
 function sheetWorkbench(result,reference,params,extensions={}) {
   const profile=result.unified||privateReading(result),fields=profile.fields,category=result.category;
   const tabs=readingTabsFor(category,fields);
-  const compact=administrationCategories.has(category)&&Boolean(result.unified);
+  const compact=true;
   const rules=(title,keys)=>fieldGroup(fields,title,keys,compact);
   const compare=params.get("compare"),edition=params.get("edition");
   let selected=tabs.includes(params.get("tab"))?params.get("tab"):compare?"sources":"summary";
@@ -161,12 +165,11 @@ function sheetWorkbench(result,reference,params,extensions={}) {
       request("/api/studio/sheet",{revision:ui.revision,ref,display:"compact"}).then(relatedResult=>{
         if(ticket!==detailTicket)return;
         const p=relatedResult.unified||privateReading(relatedResult);
-        const text=p.fields.description_es||p.fields.description_en;
-        detailBody.replaceChildren(h("h2",{},relatedResult.data.name_es||relatedResult.data.name_en),
+        detailBody.replaceChildren(h("h2",{},localizedName(relatedResult.data.name_es,relatedResult.data.name_en)),
           h("p",{class:"meta"},cat(p.category)),
           sheetLink(ref,"Abrir ficha completa",{},"button"),
           fieldGroup(p.fields,"Datos principales",summaryFields[p.category]||["level","parent","cost","weight"],compact),
-          h("div",{class:"sheet-prose"},(text?.value||[]).slice(0,2).map(line=>h("p",{},line))));
+          h("div",{class:"sheet-prose"},localizedDescription(p.fields,true)));
       }).catch(error=>{if(ticket===detailTicket)detailBody.replaceChildren(notice(error.message));});
     }},title);
   }
@@ -179,16 +182,23 @@ function sheetWorkbench(result,reference,params,extensions={}) {
       (expandable?h("details",{class:"reading-narrative"},h("summary",{},
         h("span",{class:"narrative-preview"},text+(text===item.value[0]?"":"…")),
         h("span",{class:"text-button"},"Descripción completa")),
-        item.value.map(line=>h("p",{},line))):item.value.map(line=>h("p",{},line))),
+        item.value.map(line=>h("p",{},contentText(line)))):item.value.map(line=>h("p",{},contentText(line)))),
       !compact&&item.sources.length?provenanceDetails(item):null);
+  }
+  function localizedDescription(values=fields,teaser=false){
+    const es=values.description_es,en=values.description_en;
+    return [["es",es,en],["en",en,es]].map(([lang,selected,original])=>h("div",{class:"preferred-"+lang},
+      !selected&&original?h("p",{class:"meta translation-pending preferred-"+lang},"Traducción pendiente"," · ",
+        reference?sheetLink(reference,"Consultar original",{edition,tab:"translations"},"text-button"):null):null,
+      narrative(selected||original,selected?"Descripción":lang==="en"?"Descripción · español":"Descripción · inglés",teaser)));
   }
   function workLinks(kind=null){
     const host=h("div",{class:"stack"});
     if(!reference)return host;
-    request("/api/links",{ref:reference}).then(data=>{
+    request("/api/links",{ref:reference,revision:ui.revision}).then(data=>{
       const active=data.drafts.filter(row=>row.active&&(!kind||row.kind===kind));
       if(active.length)host.replaceChildren(h("h2",{},"Relaciones de trabajo"),bodyList(active.map(row=>
-        related(row.source===reference?row.target:row.source,row.other))));
+        related(row.source===reference?row.target:row.source,localizedName(row.name_es,row.name_en,row.other)))));
     }).catch(error=>host.replaceChildren(notice(error.message)));
     return host;
   }
@@ -251,7 +261,7 @@ function sheetWorkbench(result,reference,params,extensions={}) {
       const filtered=rows.filter(row=>(!level.value||(level.value==="unknown"?row.spell_level==null:
         row.spell_level===Number(level.value)))&&(!kind.value||(kind.value==="list"?row.context==="list":row.context!=="list")));
       host.replaceChildren(table(["Conjuro o acceso","Grado","Origen del acceso","Fuentes"],filtered.map(row=>
-        [related("canonical:"+row.other,row.name||cat(row.category)),row.spell_level===0?"Truco":row.spell_level,
+        [related("canonical:"+row.other,localizedName(row.name_es,row.name_en,row.name||cat(row.category))),row.spell_level===0?"Truco":row.spell_level,
           title(row),h("details",{},h("summary",{},"Fuentes"),bodyList(sourcesFor(row.sources)))]),"Acceso a conjuros"));
     }
     show();
@@ -300,6 +310,7 @@ function sheetWorkbench(result,reference,params,extensions={}) {
           notice("Incidencia crítica. Consulta Fuentes antes de usar este perfil."):null,
         ...creatureOverview(fields),fields.traits?h("section",{class:"stat-section"},h("h2",{},"Rasgos"),
           creatureActions(fields.traits)):null,
+        localizedDescription(fields,true),
       ];
       return [
         h("div",{class:"reading-state"},result.editorial?chip(result.editorial.state==="proposal"?
@@ -310,13 +321,13 @@ function sheetWorkbench(result,reference,params,extensions={}) {
         rules("Datos principales",category==="subclass"?["level"]:summaryFields[category]||
           (categoryTabs[category]===creatureTabs?summaryFields.creature:["level","parent","rarity","cost","weight"])),
         category==="subclass"&&fields.subclass_levels?recoveredSubclass("progression"):null,
-        narrative(fields.description_es||fields.description_en,fields.description_es?"Descripción":"Descripción · inglés",true),
+        localizedDescription(fields,true),
         !(fields.description_es||fields.description_en)&&!Object.keys(fields).length?
           empty("La ficha aún no tiene datos estructurados de consulta."):null,
       ];
     }
     if(key==="sources")return sourceSection();
-    if(key==="history"&&result.work)return [editHistory(result,reference,edition)];
+    if(key==="history"&&result.work)return [editHistory(result,reference,edition),proposalRecovery(result,reference,edition)];
     if(key==="history")return [
       result.historical_version?sheetLink(reference,"Abrir versión de trabajo",{tab:"history"},"button"):
         result.draft?lifecycle(result,reference):null,
@@ -328,12 +339,12 @@ function sheetWorkbench(result,reference,params,extensions={}) {
       const documents=result.data.fields.studio_profile?.translations||{};
       return [
         result.stale_translations?.length?notice("Hay traducciones vinculadas a una versión anterior."):null,
-        h("dl",{class:"unified-facts"},["es","en"].map(lang=>h("div",{},h("dt",{},lang==="es"?"Nombre en español":"Nombre en inglés"),
-          h("dd",{},result.data["name_"+lang]||"Pendiente"),documents[lang]?.source?h("small",{class:"meta"},documents[lang].source):null))),
-        narrative(es,"Descripción en español"),narrative(en,"Descripción en inglés"),
-        ...["es","en"].map(lang=>documents[lang]?.description&&h("section",{class:"sheet-prose"},h("h2",{},
-          lang==="es"?"Traducción de trabajo al español":"Traducción de trabajo al inglés"),
-          h("p",{},documents[lang].description),documents[lang].source?h("small",{class:"meta"},documents[lang].source):null)),
+        localeOptions(),
+        h("div",{class:"translation-columns"},[["es",es],["en",en]].map(([lang,original])=>h("section",{class:"panel panel-body",lang},
+          h("h2",{},lang==="es"?"Español":"Inglés"),
+          h("p",{},result.data["name_"+lang]?contentText(result.data["name_"+lang]):"Pendiente"),
+          narrative(original,lang==="es"?"Descripción en español":"Descripción en inglés")||empty("Traducción pendiente"),
+          documents[lang]?.source?h("small",{class:"meta"},contentText(documents[lang].source)):null))),
       ];
     }
     if(key==="variants"&&category==="weapon"&&result.unified)
@@ -378,7 +389,7 @@ function sheetWorkbench(result,reference,params,extensions={}) {
       button.tabIndex=active?0:-1;
     }
     pane.setAttribute("aria-labelledby","reading-"+key);
-    const items=content(key).filter(Boolean);
+    const items=content(key).flat(Infinity).filter(Boolean);
     const edit=extensions.edit&&editModule[key]?sheetLink(reference,"Editar sección",
       {edition,mode:"edit",tab:key},"text-button"):null;
     pane.replaceChildren(...[

@@ -86,9 +86,9 @@ function displayRule(value,key="") {
     return choices[key]?.[value]||value;
   }
   if(Array.isArray(value)){
-    if(key==="properties")return value.map(item=>vocab("properties")[item]||item).join(", ");
-    if((key==="hit_dice"||key==="terms")&&value.every(row=>row.kind))return termsText(value);
-    if(key==="effects")return damageSummary(value)||value.map(row=>vocab("effects")[row.kind]||"Efecto").join(", ");
+    if(key==="properties")return binding(()=>value.map(item=>tr(vocab("properties")[item]||item)).join(", "));
+    if(["hit_dice","terms","starting_hp","later_hp"].includes(key)&&value.every(row=>row.kind))return localizedFormula(value);
+    if(key==="effects")return damageSummary(value)||binding(()=>value.map(row=>tr(vocab("effects")[row.kind]||"Efecto")).join(", "));
     if(key==="components"&&value.every(item=>typeof item==="string"))return value.join(", ");
     return bodyList(value.map(item=>displayRule(item,key)));
   }
@@ -148,7 +148,9 @@ function fieldGroup(fields,title,keys,compact=false) {
   const rows=keys.filter(key=>Object.hasOwn(fields,key));
   if(!rows.length)return null;
   return h("section",{class:"unified-section"},h("h2",{},title),h("dl",{class:"unified-facts"},
-    rows.map(key=>h("div",{},h("dt",{},unifiedLabels[key]||key),h("dd",{},displayRule(fields[key].value,key)),
+    rows.map(key=>h("div",{},h("dt",{},unifiedLabels[key]||key),h("dd",{},fields[key].literals?
+      localContent(fields[key].literals.es||fields[key].value,fields[key].literals.en||fields[key].value):
+      displayRule(fields[key].value,key)),
       !compact&&fields[key].sources.length?provenanceDetails(fields[key]):null))));
 }
 
@@ -217,7 +219,8 @@ function unifiedLinks(profile,related=sheetLink) {
       const key=row.other.split(":").at(-1);
       const translated=row.kind==="equipment_category"?equipmentCategories[key]:
         row.kind==="property"?vocab("properties")[key.replaceAll("-","_")]:null;
-      return h("li",{},h("div",{class:"relationship-label"},related("canonical:"+row.other,translated||row.name),
+      return h("li",{},h("div",{class:"relationship-label"},related("canonical:"+row.other,
+        localizedName(translated||row.name_es,row.name_en,row.name)),
         note?h("small",{class:"meta"},note):null),h("details",{},h("summary",{},"Fuentes"),bodyList(sourcesFor(row.sources))));
     });
     const list=h("ul",{class:"unified-relations"},display);
@@ -228,7 +231,7 @@ function unifiedLinks(profile,related=sheetLink) {
 }
 
 function variantList(result) {
-  const variants=(result.configurations||[]).map(row=>h("li",{},sheetLink(row.id,row.name),
+  const variants=(result.configurations||[]).map(row=>h("li",{},sheetLink(row.id,localizedName(row.name,row.name_en)),
     smaller({published_configuration:"Configuración publicada",derived_rule:"Configuración derivada",documentary_configuration:"Propuesta documental"}[row.kind])));
   const personal=[...(result.drafts||[]),...(result.documentary_drafts||[])].map(row=>
     h("li",{},sheetLink("draft:"+row.id,row.name),smaller(label(row.scope))));

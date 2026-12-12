@@ -160,6 +160,9 @@ class Configurations:
                     row = db.execute("SELECT coalesce(name_es,name_en) FROM canonical_entity WHERE id=?",
                                      (option["family"],)).fetchone()
                     option["name"] = f"{base_name} · {row[0]}" if row and row[0] else base_name
+        for option in result.values():
+            if bonus := option["parameters"].get("bonus"):
+                option["name_en"] = f"{data['name_en']} +{bonus}" if data["name_en"] else None
         return sorted(result.values(),key=lambda item:(item["parameters"].get("bonus",9),item["name"],item["id"]))
 
     @staticmethod
@@ -176,10 +179,7 @@ class Configurations:
         profile.pop("cost",None)
         profile.update(option["modifiers"])
         fields["studio_profile"] = profile
-        english = base.get("name_en")
-        if english and (bonus:=option["parameters"].get("bonus")):
-            english = f"{english} +{bonus}"
-        result = dict(base,name_es=option["name"],name_en=english,fields=fields)
+        result = dict(base,name_es=option["name"],name_en=option.get("name_en"),fields=fields)
         return result,display_changes(base["fields"],fields)
 
     def select(self, revision, reference, profiles):
