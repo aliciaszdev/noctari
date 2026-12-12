@@ -92,8 +92,8 @@ def progression_value(rows, variant, printed=()):
                         if (count:=bounded_integer(value,0,100)) is not None]
         proficiency = primary["proficiency_bonus"]
         if proficiency is None:
-            observed = {row["proficiency_bonus"] for row in options if row["proficiency_bonus"] is not None}
-            proficiency = next(iter(observed)) if len(observed)==1 else None
+            bonuses = {row["proficiency_bonus"] for row in options if row["proficiency_bonus"] is not None}
+            proficiency = next(iter(bonuses)) if len(bonuses)==1 else None
         result.append({"level":level,"proficiency":proficiency,"feature_entries":primary["features"],
                        "printed_features":observed.get("feature"),
                        "resources_detail":resources,

@@ -14,6 +14,7 @@ from CompendiumStudio.inheritance import apply, diff
 from CompendiumStudio.model import DATABASE, REVISION, Invalid
 from CompendiumStudio.reconcile_fields import name_key, project
 from CompendiumStudio.reconcile_links import consolidate
+from CompendiumStudio.reconcile_tables import progression_value
 from CompendiumStudio.reconciliation import Reconciliation, publishable
 from CompendiumStudio.workspace import Workspace
 
@@ -55,6 +56,15 @@ class ReconciliationRules(unittest.TestCase):
         protected_narrative = "Un ejemplo menciona daño, pero no define una tirada."
         result = project("spell",{"paragraphs":[protected_narrative],"level":2},"document","es","entity")
         self.assertNotIn("effects",result)
+
+    def test_subclass_progression_preserves_unknown_bonus_and_printed_label(self):
+        source = {"version_id":1,"source_id":"bits","digest":"fixture","page":None,"page_printed":None,
+                  "level":3,"proficiency_bonus":None,"features":[],"spellcasting":{},"resources":{},"original":{}}
+        evidence = {"candidate_id":"example","source_id":"phb","page":1}
+        result = progression_value([source],"2014-core",[({3:{"feature":"Rasgo de prueba"}},evidence)])[0]
+        self.assertIsNone(result["proficiency"])
+        self.assertEqual(result["printed_features"],"Rasgo de prueba")
+        self.assertEqual(result["sources"][-1],evidence)
 
 
 @unittest.skipUnless(DATABASE.is_file(),"Falta el compendio local")
