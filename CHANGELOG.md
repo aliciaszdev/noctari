@@ -2,6 +2,11 @@
 
 Repositorio oficial [aliciaszdev/noctari](https://github.com/aliciaszdev/noctari).
 
+## Fase 01C.3B.2A · 2026-12-12 · Punto de control C1
+
+- Inventarios de referencia XLSX y CSV con mapeo por hoja, huellas y trazabilidad por fila.
+- Comparación documentada con el compendio, auditoría de fuentes y medición de oportunidades de recuperación estructurada. [Resultados, límites y reanudación](01_Documentacion/Auditorias/FASE_01C3B2A_C1.md)
+
 ## Fase 01C.3B.2A · 2026-12-12 · Corrección de A y bloques B y D
 
 - Guardado en la misma ficha para las identidades canónicas y candidaturas reconocidas. Recuperación histórica con comparación y selección de campos.

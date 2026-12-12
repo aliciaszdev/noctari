@@ -11,6 +11,8 @@ El catálogo de desarrollo **0.3.0** conserva la reconciliación de 01C.1. La fa
 
 ## Reanudación
 
+**01C.3B.2A · C1** compara los inventarios del propietario con la revisión de Studio y audita la recuperación posible mediante fuentes compatibles. Los esquemas del compendio y de Studio se conservan. C2 a C5 esperan aprobación. [Evaluación y comandos](Auditorias/FASE_01C3B2A_C1.md) · [Reanudación](Auditorias/PROGRESO_01C3B2A_C.md)
+
 **01C.3B.2A · Corrección de A y bloques B y D** extiende la edición privada y añade localización bilingüe. El esquema privado sigue en 003 y el compendio en 006. El propietario revisa el resultado antes de autorizar C, E, F o 01C.3C. [Guía y evidencia](Auditorias/FASE_01C3B2A_BD.md) · [Punto de reanudación](Auditorias/PROGRESO_01C3B2A_BD.md)
 
 **01C.3B.2A · Bloque A** se entrega para revisión del propietario en `fase/01c3b2a`. El SQLite privado usa el esquema 003 y el compendio conserva el esquema 006. El punto de parada y el plan de continuación están en la [guía del bloque A](Auditorias/FASE_01C3B2A_BLOQUE_A.md).

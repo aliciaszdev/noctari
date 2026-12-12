@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "files": {
+    "Conjuros_DnD_5e_2014_ES.xlsx": {
+      "ruleset": "2014",
+      "sheets": {
+        "Conjuros": {
+          "category": "spell",
+          "columns": {
+            "name_en": "Conjuro (EN)", "name_es": "Conjuro (ES)",
+            "manual": "Manual / fuente", "level": "Nivel",
+            "classification": "Escuela", "notes": "Revisión / notas"
+          }
+        }
+      }
+    },
+    "Clases_Subclases_DnD_5e_2014_ES.xlsx": {
+      "ruleset": "2014",
+      "sheets": {
+        "Clases": {
+          "category": "class",
+          "columns": {"name_en": "Clase EN", "name_es": "Clase ES", "manual": "Fuente"}
+        },
+        "Subclases": {
+          "category": "subclass",
+          "columns": {
+            "name_en": "Subclase EN", "name_es": "Subclase ES",
+            "parent_en": "Clase EN", "parent_es": "Clase ES",
+            "manual": "Primera publicación", "other_publications": "Reedición / opciones",
+            "level": "Nivel inicial", "classification": "Condición"
+          }
+        },
+        "Opciones adicionales": {
+          "category": "option", "role": "context",
+          "columns": {"name_en": "Nombre EN", "name_es": "Nombre ES", "classification": "Categoría", "manual": "Fuente"}
+        }
+      }
+    },
+    "Razas_DnD_5e_2014_ES.xlsx": {
+      "ruleset": "2014",
+      "sheets": {
+        "Razas y variantes": {
+          "category": "race",
+          "columns": {
+            "name_en": "Raza / variante EN", "name_es": "Raza / variante ES",
+            "parent_en": "Familia EN", "manual": "Manual",
+            "manual_code": "Código", "classification": "Tipo de versión"
+          }
+        },
+        "Ascendencia dracónica": {
+          "category": "option", "role": "context",
+          "columns": {"name_en": "Ascendencia EN", "name_es": "Ascendencia ES", "classification": "Grupo"}
+        }
+      }
+    }
+  }
+}

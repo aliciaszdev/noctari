@@ -33,6 +33,8 @@ Desde la raíz, inicia Studio con `& .\.venv\Scripts\python.exe -X utf8 .\06_Apl
 
 `fase/01c3b2a` amplía el guardado versionado a todas las categorías con fichas, separa el cotejo documental y añade el selector ES | EN y el centro de traducciones. [Guía, matriz y reanudación de A, B y D](01_Documentacion/Auditorias/FASE_01C3B2A_BD.md)
 
+El punto de control C1 de esa rama incorpora la comparación de inventarios XLSX y CSV en solo lectura y la auditoría de fuentes. [Evaluación, comandos y plan de C2 a C5](01_Documentacion/Auditorias/FASE_01C3B2A_C1.md)
+
 - [Operaciones de datos](05_Datos/README.md)
 - [Noctari Auditor y comando de auditoría](05_Datos/Auditoria/README.md)
 - [Arquitectura](01_Documentacion/Arquitectura/COMPENDIUM.md)
