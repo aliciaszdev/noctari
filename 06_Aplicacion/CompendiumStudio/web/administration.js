@@ -8,7 +8,7 @@ const creatureTypeNames={aberration:"Aberración",beast:"Bestia",celestial:"Cele
 
 function taxonomyName(category,value) {
   if(typeof value!=="string")return null;
-  const record=ui.info.library?.[category]||{};
+  const record=ruleChoices(category);
   const key=value.includes(":")?value:category+":"+value.toLowerCase().replaceAll(" ","-");
   const typed=category==="creature_type"?creatureTypeNames[key.split(":").at(-1).replace(/^srd-/,"")]:null;
   return typed||record[key]||value.charAt(0).toUpperCase()+value.slice(1);

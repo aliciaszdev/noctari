@@ -36,6 +36,12 @@ La corrección del espaciado usa una etiqueta corroborada por una identidad regi
 
 Las capturas, resultados y comprobantes del bloque se guardan en `05_Datos/Informes/Privados/01c3b2a/`.
 
+## Registro de reanudación
+
+- La implementación y la migración aditiva quedaron en `519e76379b20e525b841dc466d13ebc244566cd5`. La prueba de migración preservó dos borradores, tres versiones y tres decisiones ya guardadas. Se verificaron la integridad y las claves foráneas de las dos bases.
+- Las 116 pruebas automatizadas y los 31 recorridos de regresión anteriores se conservaron como evidencia válida. La reanudación confirmó el ajuste de tamaño en las dos versiones consultadas del Águila gigante y comprobó el arranque en un proceso nuevo de Studio. Chrome recuperó el valor guardado desde el mismo SQLite desechable y restauró el anterior desde la ficha.
+- `REVISION_BLOQUE_A.html` enlaza las seis pantallas principales, el detalle de una runa y la comparación de una variante. `REVISION_BLOQUE_A.json` registra el commit verificado y los resultados. `INTEGRIDAD_BLOQUE_A.json` contiene la comprobación de conservación.
+
 ## Reanudación tras la aceptación del bloque A
 
 | Bloque | Trabajo pendiente | Dependencia |

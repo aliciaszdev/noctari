@@ -237,7 +237,7 @@ def test_flows(browser, url, output):
     return covered
 
 
-def main(argv=None, flow=test_flows, report_name="NAVEGADOR_01C3B1A.json"):
+def main(argv=None, flow=test_flows, report_name="NAVEGADOR_01C3B1A.json", allow_restart=False):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--chrome",type=Path,default=CHROME)
     parser.add_argument("--backup",type=Path,default=BACKUP)
@@ -253,37 +253,65 @@ def main(argv=None, flow=test_flows, report_name="NAVEGADOR_01C3B1A.json"):
         flags = getattr(subprocess,"CREATE_NO_WINDOW",0)
         processes = []
         browser = None
-        try:
-            with (temp/"app.log").open("w+",encoding="utf-8") as log:
-                processes.append(subprocess.Popen([sys.executable,"-X","utf8","-u","06_Aplicacion/studio.py",
+        launches = 0
+
+        def start_studio():
+            nonlocal launches
+            launches += 1
+            trace = temp/f"studio-{launches}.log"
+            with trace.open("w",encoding="utf-8") as log:
+                process = subprocess.Popen([sys.executable,"-X","utf8","-u","06_Aplicacion/studio.py",
                     "--workspace",str(studio_db),"--no-browser","--port","0"],cwd=ROOT,
-                    stdout=log,stderr=subprocess.STDOUT,creationflags=flags))
-                def endpoint():
-                    for line in (temp/"app.log").read_text(encoding="utf-8").splitlines():
-                        if "http://127.0.0.1:" in line:
-                            return line[line.index("http://"):]
+                    stdout=log,stderr=subprocess.STDOUT,creationflags=flags)
+            processes.append(process)
+
+            def endpoint():
+                for line in trace.read_text(encoding="utf-8").splitlines():
+                    if "http://127.0.0.1:" in line:
+                        return line[line.index("http://"):]
+                if process.poll() is not None:
+                    raise RuntimeError(trace.read_text(encoding="utf-8"))
+                return None
+
+            return process,until(endpoint,"Arranque de Studio")
+
+        def restart_studio():
+            nonlocal studio_process
+            previous_pid = studio_process.pid
+            if os.name=="nt":
+                # The venv launcher and its Python child belong to the isolated test.
+                subprocess.run(["taskkill.exe","/PID",str(studio_process.pid),"/T","/F"],
+                               check=True,capture_output=True,creationflags=flags)
+            else:
+                studio_process.terminate()
+            studio_process.wait(timeout=8)
+            processes.remove(studio_process)
+            studio_process,url = start_studio()
+            if studio_process.pid==previous_pid:
+                raise RuntimeError("Studio de prueba debe arrancar en otro proceso.")
+            return url
+        try:
+            studio_process,url = start_studio()
+            profile = temp/"chrome"
+            processes.append(subprocess.Popen([str(args.chrome),"--headless","--disable-gpu",
+                "--no-first-run","--remote-debugging-port=0","--user-data-dir="+str(profile),"about:blank"],
+                stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,creationflags=flags))
+            devtools = profile/"DevToolsActivePort"
+            port = until(lambda:devtools.read_text().splitlines()[0] if devtools.is_file() else None,
+                         "Arranque de Chrome")
+            def chrome_tab():
+                try:
+                    with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list",timeout=2) as response:
+                        return next((entry for entry in json.load(response) if entry["type"]=="page"),None)
+                except (OSError,ValueError):
                     return None
-                url = until(endpoint,"Arranque de Studio")
-                profile = temp/"chrome"
-                processes.append(subprocess.Popen([str(args.chrome),"--headless","--disable-gpu",
-                    "--no-first-run","--remote-debugging-port=0","--user-data-dir="+str(profile),"about:blank"],
-                    stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,creationflags=flags))
-                devtools = profile/"DevToolsActivePort"
-                port = until(lambda:devtools.read_text().splitlines()[0] if devtools.is_file() else None,
-                             "Arranque de Chrome")
-                def chrome_tab():
-                    try:
-                        with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list",timeout=2) as response:
-                            return next((entry for entry in json.load(response) if entry["type"]=="page"),None)
-                    except (OSError,ValueError):
-                        return None
-                tab = until(chrome_tab,"Conexión al Chrome de prueba")
-                browser = Browser(tab["webSocketDebuggerUrl"])
-                covered = flow(browser,url,args.output)
-                result = {"browser":browser.command("Browser.getVersion"),"scenarios":covered,
-                          "workspace":"copia desechable del respaldo de Studio","status":"pass"}
-                (args.output/report_name).write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
-                print(json.dumps(result,ensure_ascii=False))
+            tab = until(chrome_tab,"Conexión al Chrome de prueba")
+            browser = Browser(tab["webSocketDebuggerUrl"])
+            covered = flow(browser,url,args.output,restart_studio) if allow_restart else flow(browser,url,args.output)
+            result = {"browser":browser.command("Browser.getVersion"),"scenarios":covered,
+                      "workspace":"copia desechable del respaldo de Studio","status":"pass"}
+            (args.output/report_name).write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
+            print(json.dumps(result,ensure_ascii=False))
         finally:
             if browser:
                 browser.close()
