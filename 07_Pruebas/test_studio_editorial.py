@@ -84,3 +84,12 @@ class LocalEditorial(unittest.TestCase):
         links = self.editor.sheet_links(REVISION,ref,None,"spell_access")["rows"]
         self.assertEqual(len(links),sum(row["kind"]=="spell_access" for row in complete["relations"]))
         self.assertTrue(all(row["sources"] and row["spell_level"] in range(10) for row in links))
+
+    def test_pagination_merges_proposals_and_canonical_metadata_in_sorted_order(self):
+        filters = {"view":"working","category":"feat","limit":10}
+        first = self.editor.catalogue(REVISION,filters)
+        second = self.editor.catalogue(REVISION,dict(filters,page=2))
+        combined = self.editor.catalogue(REVISION,dict(filters,limit=20))
+        self.assertEqual(combined["total"],first["total"])
+        self.assertEqual(first["rows"]+second["rows"],combined["rows"])
+        self.assertEqual(len({(row["type"],row["id"]) for row in combined["rows"]}),20)

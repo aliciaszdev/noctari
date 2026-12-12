@@ -126,19 +126,16 @@ class Editorial:
         stat = self.catalog.path.stat()
         return self._index(revision,(stat.st_mtime_ns,stat.st_size))
 
-    def _canonical(self, revision, filters, state):
-        # Select metadata; only the final page receives full resolved field projections.
+    def _canonical_page(self, revision, filters, state, local_rows, page, limit):
+        # Merge lightweight references first. Only the selected page needs record metadata.
         query = dict(filters,studio="yes")
         query.pop("scope",None)
-        sources,columns,criteria,params,ordering = self.catalog.canonical_query(query)
-        columns += """,EXISTS(SELECT 1 FROM canonical_record r JOIN entity_version v ON v.id=r.version_id
-            WHERE r.canonical_id=c.id AND r.active AND v.review='contrasted') AS reviewed"""
+        sources,columns,criteria,params,_ = self.catalog.canonical_query(query)
         if state=="reviewed":
-            criteria.append("""EXISTS(SELECT 1 FROM canonical_record r JOIN entity_version v ON v.id=r.version_id
-                WHERE r.canonical_id=c.id AND r.active AND v.review='contrasted')""")
+            criteria.append("""c.id IN (SELECT r.canonical_id FROM canonical_record r
+                JOIN entity_version v ON v.id=r.version_id WHERE r.active AND v.review='contrasted')""")
         if state in ("issues","pending"):
-            hit = """EXISTS (SELECT 1 FROM pdf_review_candidate pc
-                     WHERE pc.canonical_id=c.id AND pc.revision_id=?"""
+            hit = """c.id IN (SELECT pc.canonical_id FROM pdf_review_candidate pc WHERE pc.revision_id=?"""
             if state=="issues":
                 hit += """ AND EXISTS(SELECT 1 FROM pdf_review_issue i WHERE i.revision_id=pc.revision_id
                      AND i.candidate_id=pc.id AND i.status='open'))"""
@@ -147,9 +144,25 @@ class Editorial:
             criteria.append(hit)
             params.append(revision)
         where = " WHERE " + " AND ".join(criteria) if criteria else ""
+        index = {(row["type"],row["id"]):row for row in local_rows}
+        references = json.dumps([(row["type"],row["id"],row["name"]) for row in local_rows],ensure_ascii=False)
+        direction = "DESC" if filters.get("sort")=="name_desc" else "ASC"
+        offset = (page-1)*limit
         with self.catalog.connection() as db:
-            return [dict(row,type="canonical") for row in db.execute(
-                f"SELECT {columns} FROM {sources}{where} ORDER BY {ordering}",params)]
+            total = db.execute(f"SELECT count(*) FROM {sources}{where}",params).fetchone()[0]
+            keys = db.execute(f"""WITH entries(type,id,name) AS (
+                    SELECT 'canonical',c.id,coalesce(c.name_es,c.name_en,c.id) FROM {sources}{where}
+                    UNION ALL SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]'),json_extract(value,'$[2]')
+                    FROM json_each(?))
+                SELECT type,id FROM entries
+                ORDER BY name_key(name) {direction},type {direction},id {direction} LIMIT ? OFFSET ?""",
+                              [*params,references,limit,offset]).fetchall()
+            identifiers = [key["id"] for key in keys if key["type"]=="canonical"]
+            if identifiers:
+                placeholders = ",".join("?" for _ in identifiers)
+                index.update({("canonical",row["id"]):dict(row,type="canonical") for row in db.execute(
+                    f"SELECT {columns} FROM {sources} WHERE c.id IN ({placeholders})",identifiers)})
+        return [index[tuple(key)] for key in keys],total
 
     def _drafts(self,filters,state):
         if state not in ("all","drafts","homebrew","archived","variants"):
@@ -182,10 +195,6 @@ class Editorial:
         candidates = [row for row in self.index(revision)["candidates"]
                       if (not category or row["category"]==category) and (not manual or row["source_id"]==manual)
                       and (not query or query in name_key(row["name"])) and (level is None or level==row["level"])]
-        if state in ("drafts","homebrew","archived","variants","documentary"):
-            canonical = []
-        else:
-            canonical = self._canonical(revision,filters,state)
         if state=="documentary":
             visible = candidates
         elif state in ("all","pending","issues"):
@@ -197,11 +206,16 @@ class Editorial:
         drafts = self._drafts(filters,state) if not manual else []
         if level is not None:
             drafts = [row for row in drafts if row.get("level")==level]
-        rows = [*canonical,*visible,*drafts]
-        rows.sort(key=lambda r:(name_key(r["name"]),r["type"],r["id"]),reverse=filters.get("sort")=="name_desc")
+        local_rows = [*visible,*drafts]
+        if state in ("drafts","homebrew","archived","variants","documentary"):
+            total = 0
+            local_rows.sort(key=lambda r:(name_key(r["name"]),r["type"],r["id"]),reverse=filters.get("sort")=="name_desc")
+            rows = local_rows[(page-1)*limit:page*limit]
+        else:
+            rows,total = self._canonical_page(revision,filters,state,local_rows,page,limit)
         candidate_states = Counter(row["state"] for row in candidates)
-        return {"rows":rows[(page-1)*limit:page*limit],"total":len(rows),"page":page,"limit":limit,
-                "counts":{"canonical":len(canonical),"proposals":candidate_states["proposal"],
+        return {"rows":rows,"total":total+len(local_rows),"page":page,"limit":limit,
+                "counts":{"canonical":total,"proposals":candidate_states["proposal"],
                           "pending":candidate_states["unlinked"]+candidate_states["ambiguous"],
                           "dossiers":len(candidates),"drafts":len(drafts)}}
 

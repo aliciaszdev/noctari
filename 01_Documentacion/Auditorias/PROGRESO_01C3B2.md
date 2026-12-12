@@ -23,3 +23,4 @@ La rama `fase/01c3b2` parte de `cafcee19774c9b99c12854a7fee37d0e6deade0f`, cotej
 - Chrome ejecutó los 18 recorridos de 01C.3B.2 y 13 recorridos de regresión de ambas fases previas. Las 16 capturas nuevas permanecen en local.
 - Las 109 pruebas automatizadas pasaron. El auditor documental obtuvo tres fallos heredados. Los recortes de las páginas de MPMM acreditan los cinco valores impresos. En Catapulta, el cotejo distingue la referencia congelada de la lectura real y del solapamiento de cláusulas.
 - El módulo de auditoría editorial deja `estado_auditor_editorial.json` como caché de la comprobación completa. Al reanudar, verificar su huella, la evidencia de pruebas, los recuentos, la conservación de ambas bases y el SHA remoto de la rama de trabajo.
+- El catálogo general pagina la combinación de referencias antes de recuperar los metadatos de sus resultados. El ajuste se comprueba con páginas consecutivas y con el informe de rendimiento.
