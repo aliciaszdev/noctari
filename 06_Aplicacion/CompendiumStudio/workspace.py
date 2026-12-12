@@ -2,12 +2,13 @@
 import json
 import sqlite3
 import uuid
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
 from .catalog import unpack
 from .model import (ACCESS, FIELDS, IDENTITY_ACTIONS, ISSUE_ACTIONS, LINKS, Conflict, Invalid, Missing,
                     compact, folded, literal_like, now, number, required)
+from .profiles import approval_findings, validate
 
 
 class Workspace:
@@ -16,15 +17,28 @@ class Workspace:
         self.catalog = catalog
         if self.path==catalog.path or (self.path.exists() and self.path.samefile(catalog.path)):
             raise Invalid("La base de Studio debe ser distinta del compendio.")
-        if self.path.exists():
-            with self.connection() as db:
-                if db.execute("PRAGMA user_version").fetchone()[0] != 1:
-                    raise Invalid("La base de Studio existente tiene un esquema desconocido.")
-            return
+        existed = self.path.exists()
         self.path.parent.mkdir(parents=True,exist_ok=True)
-        with self.connection() as db:
-            db.executescript("BEGIN IMMEDIATE;\n"+Path(__file__).with_name("schema.sql").read_text(encoding="utf-8")
-                             +"\nPRAGMA user_version=1; COMMIT;")
+        # Acquire the lock before inspecting the version, including during simultaneous launches.
+        with self.connection(write=True) as db:
+            version = db.execute("PRAGMA user_version").fetchone()[0]
+            if version == 0 and not existed:
+                self._apply_schema(db, Path(__file__).with_name("schema.sql"))
+                db.execute("PRAGMA user_version=1")
+                version = 1
+            if version == 1:
+                self._apply_schema(db, Path(__file__).with_name("migrations") / "002_editor.sql")
+            elif version != 2:
+                raise Invalid("La base de Studio existente tiene un esquema desconocido.")
+
+    @staticmethod
+    def _apply_schema(db, path):
+        statement = ""
+        for line in path.read_text(encoding="utf-8").splitlines(keepends=True):
+            statement += line
+            if sqlite3.complete_statement(statement):
+                db.execute(statement)
+                statement = ""
 
     @contextmanager
     def connection(self, write=False):
@@ -53,15 +67,22 @@ class Workspace:
                 values.append(filters[field])
         if filters.get("q"):
             where.append("""(fold(json_extract(data,'$.name_es')) LIKE ? ESCAPE '\\'
-                         OR fold(json_extract(data,'$.name_en')) LIKE ? ESCAPE '\\')""")
-            values.extend([literal_like(filters["q"])]*2)
+                         OR fold(json_extract(data,'$.name_en')) LIKE ? ESCAPE '\\'
+                         OR EXISTS (SELECT 1 FROM json_each(data,'$.fields.studio_profile.translations') language,
+                                           json_each(language.value,'$.aliases') alias
+                                    WHERE fold(alias.value) LIKE ? ESCAPE '\\'))""")
+            values.extend([literal_like(filters["q"])]*3)
         where = " WHERE " + " AND ".join(where)
         with self.connection() as db:
             count = db.execute("SELECT count(*) FROM current_draft"+where,values).fetchone()[0]
+            order = "fold(name),id" if filters.get("sort") == "name" else "updated DESC,id"
             rows = db.execute("""SELECT id,category,scope,state,source_ref,version,updated,
-                json_extract(data,'$.name_es') AS name,json_extract(data,'$.name_en') AS name_en
-                FROM current_draft"""+where+" ORDER BY updated DESC,id LIMIT ? OFFSET ?",[*values,limit,(page-1)*limit])
-            return {"total":count,"page":page,"limit":limit,"rows":[dict(row) for row in rows]}
+                coalesce(nullif(json_extract(data,'$.name_es'),''),json_extract(data,'$.name_en')) AS name,
+                json_extract(data,'$.name_en') AS name_en,
+                json_extract(data,'$.fields.studio_profile') AS profile,
+                json_extract(data,'$.fields.level') AS level
+                FROM current_draft"""+where+f" ORDER BY {order} LIMIT ? OFFSET ?",[*values,limit,(page-1)*limit])
+            return {"total":count,"page":page,"limit":limit,"rows":[unpack(row,"profile") for row in rows]}
 
     def _draft(self, db, identifier):
         row = db.execute("SELECT * FROM current_draft WHERE id=?",(identifier,)).fetchone()
@@ -76,8 +97,9 @@ class Workspace:
                                               WHERE draft_id=? ORDER BY version DESC""",(identifier,))]
             for entry in result["history"]:
                 previous = next((v["data"] for v in result["history"] if v["version"]==entry["previous"]),{})
-                entry["changes"] = {key:{"before":previous.get(key),"after":value}
-                                    for key,value in entry["data"].items() if previous.get(key)!=value}
+                current = entry["data"]
+                entry["changes"] = {key:{"before":previous.get(key),"after":current.get(key)}
+                                    for key in previous.keys() | current.keys() if previous.get(key)!=current.get(key)}
             result["dependencies"] = self._dependencies(db,"draft:"+identifier)
             return result
 
@@ -87,7 +109,7 @@ class Workspace:
             raise Invalid("Selecciona un identificador de registro válido.")
         if prefix=="draft":
             draft = self._draft(db,key)
-            return {"id":value,"name":draft["data"]["name_es"],"category":draft["category"],
+            return {"id":value,"name":draft["data"]["name_es"] or draft["data"]["name_en"],"category":draft["category"],
                     "state":draft["state"],"fields":draft["data"].get("fields",{})}
         if prefix=="canonical":
             entity = self.catalog.canonical(key)
@@ -109,7 +131,8 @@ class Workspace:
         if not isinstance(payload,dict) or not isinstance(payload.get("fields",{}),dict):
             raise Invalid("El contenido del borrador debe tener campos estructurados.")
         name = required(payload.get("name_es") or payload.get("name_en"),"el nombre",250)
-        record = {"name_es":str(payload.get("name_es") or name).strip(),"name_en":str(payload.get("name_en") or "").strip(),
+        name_es = payload.get("name_es") if "studio_profile" in payload.get("fields",{}) else payload.get("name_es") or name
+        record = {"name_es":str(name_es or "").strip(),"name_en":str(payload.get("name_en") or "").strip(),
                   "fields":payload.get("fields",{})}
         if any(len(record[k])>250 for k in ("name_es","name_en")) or len(compact(record))>350000:
             raise Invalid("El borrador supera el tamaño permitido.")
@@ -127,19 +150,20 @@ class Workspace:
             width = len(fields["column_keys"])
             if any(not isinstance(row,list) or len(row)!=width for row in fields["rows"]):
                 raise Invalid("Todas las filas deben tener la misma cantidad de columnas.")
+        validate(fields)
         return record
 
     def _append(self, db, identifier, version, state, data, reason, previous):
         db.execute("INSERT INTO draft_version VALUES(?,?,?,?,?,?,?)",
                    (identifier,version,state,compact(data),previous,now(),reason))
 
-    def create(self, payload):
+    def create(self, payload, transaction=None):
         scope = payload.get("scope","homebrew")
         if scope not in ("proposal","variant","homebrew"):
             raise Invalid("Elige el tipo de borrador.")
         category = payload.get("category")
         source = payload.get("source_ref") or None
-        with self.connection(write=True) as db:
+        with (nullcontext(transaction) if transaction is not None else self.connection(write=True)) as db:
             origin = self.ref(db,source) if source else None
             if scope in ("proposal","variant") and not origin:
                 raise Invalid("Selecciona el registro que da origen a la propuesta o variante.")
@@ -163,6 +187,8 @@ class Workspace:
             db.execute("INSERT INTO draft VALUES(?,?,?,?,?)",(identifier,category,scope,source,now()))
             self._append(db,identifier,1,"draft",self.content(content,category),
                          required(payload.get("reason","Creación del borrador"),"el motivo"),None)
+            if transaction is not None:
+                return self._draft(db,identifier)
         return self.draft(identifier)
 
     def _dependencies(self, db, reference):
@@ -172,11 +198,16 @@ class Workspace:
         derived = [{"source":"draft:"+r["id"],"target":reference,"kind":"derived","name":r["name"]}
                    for r in db.execute("""SELECT id,json_extract(data,'$.name_es') AS name FROM current_draft
                                           WHERE source_ref=? AND state<>'discarded'""",(reference,))]
-        return rows+derived
+        requirements = [{"source":"draft:"+r["id"],"target":reference,"kind":"prerequisite","name":r["name"]}
+                        for r in db.execute("""SELECT DISTINCT d.id,json_extract(d.data,'$.name_es') AS name
+                            FROM current_draft d,json_each(d.data,'$.fields.studio_profile.requirements') requirement
+                            WHERE json_extract(requirement.value,'$.ref')=? AND d.state IN ('draft','hidden')""",
+                                            (reference,))]
+        return rows+derived+requirements
 
-    def change(self, identifier, payload):
+    def change(self, identifier, payload, transaction=None):
         action = payload.get("action")
-        with self.connection(write=True) as db:
+        with (nullcontext(transaction) if transaction is not None else self.connection(write=True)) as db:
             draft = self._draft(db,identifier)
             version = draft["version"]
             if payload.get("version")!=version:
@@ -189,6 +220,17 @@ class Workspace:
                 data = self.content(payload.get("data"),draft["category"])
                 if data==draft["data"]:
                     return draft
+                if profile := data["fields"].get("studio_profile"):
+                    profile.pop("editorial", None)
+            elif action in ("approve","reject"):
+                if state not in ("draft","hidden"):
+                    raise Conflict("Restaura la ficha antes de tomar una decisión editorial.")
+                if action=="approve":
+                    if draft["scope"]=="proposal":
+                        raise Conflict("La aprobación de una corrección oficial requiere un cotejo documental.")
+                    if findings := approval_findings(draft["category"],data["fields"]):
+                        raise Invalid(" ".join(findings))
+                data["fields"].setdefault("studio_profile",{})["editorial"] = action
             elif action=="restore":
                 target = number(payload.get("restore_version"),1,version,"La versión que se restaura")
                 row = db.execute("SELECT data FROM draft_version WHERE draft_id=? AND version=?",(identifier,target)).fetchone()
@@ -196,7 +238,9 @@ class Workspace:
                     raise Missing("La versión seleccionada no existe.")
                 state,data = "draft",json.loads(row[0])
             elif action in ("hide","archive","deactivate","discard"):
-                if action in ("deactivate","discard") and self._dependencies(db,"draft:"+identifier):
+                dependencies = self._dependencies(db,"draft:"+identifier)
+                if ((action in ("deactivate","discard") and dependencies) or
+                        (action=="archive" and any(item["kind"]!="derived" for item in dependencies))):
                     raise Conflict("Retira o revisa las relaciones y los borradores dependientes antes de continuar.")
                 state = {"hide":"hidden","archive":"archived","deactivate":"inactive","discard":"discarded"}[action]
                 if state==draft["state"]:
@@ -208,12 +252,15 @@ class Workspace:
                            (new_id,draft["category"],draft["scope"],"draft:"+identifier,now()))
                 self._append(db,new_id,1,"draft",name,"Duplicación de la versión "+str(version),None)
             elif action=="purge":
-                if (state!="discarded" or payload.get("confirmation")!="ELIMINAR"
+                if (draft["scope"]=="proposal" or state!="discarded" or payload.get("confirmation")!="ELIMINAR"
                         or any(db.execute(query,params).fetchone() for query,params in (
                             ("SELECT 1 FROM draft WHERE source_ref=?",("draft:"+identifier,)),
                             ("SELECT 1 FROM link WHERE source=? OR target=?",("draft:"+identifier,)*2),
                             ("SELECT 1 FROM link_version WHERE json_extract(data,'$.resource_ref')=?",
                              ("draft:"+identifier,)),
+                            ("SELECT 1 FROM decision WHERE json_extract(data,'$.draft_id')=?",(identifier,)),
+                            ("""SELECT 1 FROM draft_version d,json_each(d.data,'$.fields.studio_profile.requirements') r
+                                WHERE json_extract(r.value,'$.ref')=?""",("draft:"+identifier,)),
                         ))):
                     raise Conflict("Solo se puede eliminar un borrador descartado y sin referencias, confirmando ELIMINAR.")
                 # El historial del compendio y sus referencias nunca se escriben aquí.
@@ -227,6 +274,8 @@ class Workspace:
                 raise Invalid("Acción de borrador desconocida.")
             if action not in ("duplicate","purge"):
                 self._append(db,identifier,version+1,state,data,required(payload.get("reason"),"la justificación"),version)
+                if transaction is not None:
+                    return self._draft(db,identifier)
         if action=="duplicate":
             return self.draft(new_id)
         return {"purged":True} if action=="purge" else self.draft(identifier)
@@ -316,8 +365,8 @@ class Workspace:
         return {"origin":origin,"drafts":rows,
                 "canonical":self.catalog.relationships(canonical,page,access) if canonical else None}
 
-    def save_link(self, payload):
-        with self.connection(write=True) as db:
+    def save_link(self, payload, transaction=None):
+        with (nullcontext(transaction) if transaction is not None else self.connection(write=True)) as db:
             link_id = payload.get("id")
             previous = db.execute("SELECT * FROM current_link WHERE id=?",(link_id,)).fetchone() if link_id else None
             if link_id and (not previous or payload.get("version")!=previous["version"]):
@@ -360,9 +409,9 @@ class Workspace:
                     if data.get(key) not in (None,""):
                         data[key] = number(data[key],lower,upper,"El requisito numérico")
                 required(data.get("reference"),"la fuente o evidencia del acceso")
-            if not previous and db.execute("""SELECT 1 FROM current_link WHERE source=? AND target=? AND kind=?
-                 AND active AND coalesce(json_extract(data,'$.mode'),'')=?""",
-                                          (source,target,kind,data.get("mode",""))).fetchone():
+            if active and db.execute("""SELECT 1 FROM current_link WHERE source=? AND target=? AND kind=?
+                 AND id<>? AND active AND coalesce(json_extract(data,'$.mode'),'')=?""",
+                                     (source,target,kind,link_id or "",data.get("mode",""))).fetchone():
                 raise Conflict("Ya existe esa relación. Ábrela para editar sus requisitos.")
             if not previous:
                 link_id = uuid.uuid4().hex

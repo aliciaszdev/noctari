@@ -14,6 +14,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from .audits import AUDITOR, AuditJobs, AuditReports
 from .catalog import Catalog
 from .coverage import class_coverage
+from .editor import Editor
 from .model import (ACCESS, BOOKS, DATABASE, FIELDS, IDENTITY_ACTIONS, ISSUE_ACTIONS, LINKS, REVISION, WORK,
                     Conflict, Invalid, Missing, compact, number)
 from .workspace import Workspace
@@ -29,6 +30,7 @@ class Studio:
         self.catalog = Catalog(path)
         self.catalog.revisions()
         self.workspace = Workspace(workspace,self.catalog)
+        self.editor = Editor(self.workspace)
         self.reports = AuditReports() if reports is None else AuditReports(reports)
         self.jobs = AuditJobs(self.catalog,self.reports)
         self.token = secrets.token_urlsafe(32)
@@ -37,7 +39,8 @@ class Studio:
         revisions = self.catalog.revisions()
         return {"revisions":revisions,"revision":revisions[0]["id"] if revisions else REVISION,
                 "books":BOOKS,"categories":self.catalog.options(),"forms":FIELDS,"links":LINKS,"access":ACCESS,
-                "issue_actions":ISSUE_ACTIONS,"identity_actions":IDENTITY_ACTIONS,"token":self.token}
+                "issue_actions":ISSUE_ACTIONS,"identity_actions":IDENTITY_ACTIONS,"token":self.token,
+                "editor":self.editor.info()}
 
     def dashboard(self, revision):
         result = self.catalog.dashboard(revision)
@@ -89,6 +92,7 @@ class Studio:
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "NoctariStudio"
+    timeout = 8
 
     @property
     def studio(self):
@@ -125,12 +129,19 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         self.dispatch(True)
 
+    def reject(self, message, write):
+        size = self.headers.get("Content-Length","")
+        if write and size.isascii() and size.isdecimal() and len(size)<=6 and int(size)<=450000:
+            # Draining a bounded body lets Windows deliver the 403 before closing the socket.
+            self.rfile.read(int(size))
+        self.json({"error":message},403)
+
     def dispatch(self, write):
         port = self.server.server_port
         hosts = {f"127.0.0.1:{port}",f"localhost:{port}"}
         try:
             if self.headers.get("Host","").lower() not in hosts:
-                self.json({"error":"Studio solo admite el host local."},403)
+                self.reject("Studio solo admite el host local.",write)
                 return
             url = urlsplit(self.path)
             route = unquote(url.path)
@@ -139,7 +150,7 @@ class Handler(BaseHTTPRequestHandler):
                 allowed_origins = {"http://"+host for host in hosts}
                 if (self.headers.get("Origin") not in allowed_origins
                         or not secrets.compare_digest(self.headers.get("X-Studio-Token",""),self.studio.token)):
-                    self.json({"error":"La sesión local no autoriza esta escritura."},403)
+                    self.reject("La sesión local no autoriza esta escritura.",write)
                     return
                 if self.headers.get_content_type()!="application/json":
                     raise Invalid("Se esperaba un formulario estructurado.")
@@ -150,7 +161,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.json(self.write(route,payload))
             else:
                 self.read(route,q)
-        except (BrokenPipeError,ConnectionResetError):
+        except (BrokenPipeError,ConnectionResetError,ConnectionAbortedError,TimeoutError):
             return
         except Missing as error:
             self.json({"error":str(error)},404)
@@ -166,7 +177,7 @@ class Handler(BaseHTTPRequestHandler):
         studio = self.studio
         catalog = studio.catalog
         revision = q.get("revision") or REVISION
-        if route in ("/","/app.js","/style.css","/icons.svg"):
+        if route in ("/","/app.js","/editor.js","/style.css","/icons.svg"):
             path = STATIC/("index.html" if route=="/" else route.removeprefix("/"))
             self.reply(path.read_bytes(),mimetypes.guess_type(path)[0] or "application/octet-stream")
             return
@@ -199,6 +210,12 @@ class Handler(BaseHTTPRequestHandler):
             "/api/job":lambda:studio.jobs.status(q.get("id")),
             "/api/publication":lambda:studio.publication(revision),
             "/api/classes":lambda:class_coverage(catalog,revision),
+            "/api/studio/catalog":lambda:studio.editor.catalogue(revision,q),
+            "/api/studio/sheet":lambda:studio.editor.sheet(revision,q.get("ref")),
+            "/api/studio/review":lambda:studio.editor.review(revision,q.get("id")),
+            "/api/studio/normalizations":lambda:studio.editor.normalizations(revision,q),
+            "/api/studio/glossary":studio.editor.glossary,
+            "/api/studio/translations":lambda:studio.editor.translations(q),
         }
         operation = routes.get(route)
         if not operation:
@@ -214,6 +231,12 @@ class Handler(BaseHTTPRequestHandler):
             "/api/links":lambda:studio.workspace.save_link(payload),
             "/api/audit":lambda:studio.jobs.start(payload.get("revision"),payload.get("mode")),
             "/api/cancel":lambda:studio.jobs.cancel(payload.get("id")),
+            "/api/studio/sheet":lambda:studio.editor.save(payload),
+            "/api/studio/relation":lambda:studio.editor.relate(payload),
+            "/api/studio/review":lambda:studio.editor.resolve(payload),
+            "/api/studio/normalizations":lambda:studio.editor.normalize_batch(payload),
+            "/api/studio/glossary":lambda:studio.editor.save_glossary(payload),
+            "/api/studio/translations":lambda:studio.editor.translate_batch(payload),
         }
         operation = operations.get(route)
         if not operation:

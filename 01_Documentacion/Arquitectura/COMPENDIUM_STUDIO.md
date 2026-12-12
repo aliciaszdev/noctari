@@ -25,6 +25,10 @@ La separación se apoya en identificar el compendio, la revisión documental y l
 
 ## Auditoría y límites
 
+En 01C.3B.1A, la biblioteca muestra fichas del compendio, expedientes y borradores privados en vistas paginadas. `editor.py` coordina las operaciones de ficha, los cotejos y el flujo de glosario. `profiles.py` valida el perfil privado. Los valores tipados se guardan bajo `fields.studio_profile` en la versión y los campos originales de una proyección documental conservan su propio valor. Un efecto usa un ID estable, tipo, modo, grupo alternativo y términos de dados, modificador fijo o característica. El texto que documenta una condición conserva su función de referencia para el futuro motor.
+
+La migración privada 002 añade una tabla de glosario versionada y dos índices. Pasa por el mismo bloqueo de escritura que el resto de las operaciones. Una edición puede guardar la ficha y las relaciones nuevas en la misma transacción. Las decisiones vuelven a validar la versión base, el candidato, el campo y la huella. Una resolución privada no modifica el estado de la incidencia publicada en la revisión documental. Los datos de traducción y sus huellas se guardan junto a la versión que los originó.
+
 El Auditor comunica cada control concluido. Studio muestra su estado y puede cancelar el proceso. Los informes publicados permanecen disponibles y las ejecuciones sin informe completo quedan fuera del selector. La auditoría desde Studio trabaja sin red. La verificación de entrega usa el repositorio oficial y genera un informe local separado.
 
 El catálogo histórico y los índices de manual son fuentes distintas. Los conteos de la matriz de clases no acreditan listas completas o acceso reglamentario. La preparación editorial muestra la última evidencia de aptitud identificable para la revisión. Los borradores permanecen pendientes aunque una propuesta haga referencia a un expediente apto.

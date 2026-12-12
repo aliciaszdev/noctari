@@ -23,6 +23,10 @@ $noctari = "05_Datos/Importadores/noctari.py"
 
 La adquisición requiere red. Con los originales en el almacén, la extracción, compilación, validación y consulta funcionan offline. Coloca los manuales autorizados en `04_Recursos/01_Manuales` para incorporar la capa documental local. La base, los originales y los informes derivados se generan localmente.
 
+## Compendium Studio
+
+Desde la raíz, inicia Studio con `& .\.venv\Scripts\python.exe -X utf8 .\06_Aplicacion\studio.py` y abre [el editor local](http://127.0.0.1:8765/). La rama `fase/01c3b1a` añade fichas por categoría, creación directa, daño por componentes, glosario local y correcciones en el espacio de trabajo privado. La guía reúne el flujo, las pruebas y las limitaciones. [Guía de Studio 01C.3B.1A](01_Documentacion/Auditorias/FASE_01C3B1A_STUDIO.md)
+
 - [Operaciones de datos](05_Datos/README.md)
 - [Noctari Auditor y comando de auditoría](05_Datos/Auditoria/README.md)
 - [Arquitectura](01_Documentacion/Arquitectura/COMPENDIUM.md)

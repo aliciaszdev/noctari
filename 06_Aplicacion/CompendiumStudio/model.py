@@ -55,9 +55,9 @@ for ability,label in zip(("strength","dexterity","constitution","intelligence","
                          ("Fuerza","Destreza","Constitución","Inteligencia","Sabiduría","Carisma")):
     FIELDS["creature"].insert(5,(f"abilities.{ability}",label,"ability"))
 ACCESS = {
-    "learn":"Disponible para aprender","known":"Conocido","prepared":"Preparado",
+    "learn":"Disponible para aprender","prepare":"Disponible para preparar","known":"Conocido","prepared":"Preparado",
     "always_prepared":"Siempre preparado","granted":"Concedido por rasgo","optional":"Acceso opcional",
-    "item":"Lanzamiento mediante objeto","no_slots":"Sin gastar espacios","limited":"Usos limitados",
+    "expanded":"Lista ampliada","item":"Lanzamiento mediante objeto","no_slots":"Sin gastar espacios","limited":"Usos limitados",
     "resource":"Recurso independiente",
 }
 LINKS = {
@@ -75,6 +75,11 @@ LINKS = {
     "lair":("Criatura y guarida",("creature",),("lair","rule_section")),
     "base_item":("Objeto mágico y objeto base",("magic_item",),("equipment","weapon","armor","shield","tool")),
     "optional":("Contenido afectado por regla opcional",("rule","rule_section"),()),
+    "equipment":("Equipo de criatura",("creature","npc"),("equipment","weapon","armor","shield","magic_item")),
+    "proficiency":("Concede competencia",("class","subclass","race","subrace","background","feat","class_feature",
+                                         "racial_trait","rule"),("proficiency","equipment_category","ability","skill")),
+    "equipment_category":("Categoría de equipamiento",("weapon","armor","shield","equipment","tool","vehicle"),
+                          ("equipment_category",)),
 }
 
 

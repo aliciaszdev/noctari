@@ -2,6 +2,13 @@
 
 Repositorio oficial [aliciaszdev/noctari](https://github.com/aliciaszdev/noctari).
 
+## Fase 01C.3B.1A · 2026-12-12 · Editor de fichas
+
+- Biblioteca por categorías y procedencia, fichas de consulta y edición directa de contenido privado versionado.
+- Fórmulas con varios términos, componentes de daño independientes, progresiones por nivel y relaciones de trabajo editables desde ambas fichas.
+- Cotejo de discrepancias de características, normalizaciones con evidencia, traducciones bilingües y glosario local.
+- Migración privada 002 y comprobaciones en Chrome aislado. La cobertura funcional y sus limitaciones se detallan en la [matriz 01C.3B.1A](01_Documentacion/Auditorias/MATRIZ_01C3B1A.md).
+
 ## Fase 01C.3B.1 · 2026-12-11 · Compendium Studio
 
 - Aplicación local para consultar el catálogo y su evidencia, revisar incidencias, preparar correspondencias y editar borradores versionados.

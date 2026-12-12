@@ -33,7 +33,9 @@ const labels = {
 const label = value => labels[value] ?? value ?? "Sin dato";
 const count = n => fmt.format(n ?? 0);
 const sectionName = name => sections.find(s => s[0]===name)?.[1] ??
-  ({expediente:"Expediente documental",identidad:"Identidad canónica",editor:"Editor de borrador",clases:"Cobertura de clases"})[name] ?? "Studio";
+  ({expediente:"Expediente documental",identidad:"Identidad canónica",editor:"Editor de borrador",clases:"Cobertura de clases",
+    fichas:"Biblioteca",ficha:"Ficha",traducciones:"Traducciones",glosario:"Glosario",cotejo:"Cotejo documental",
+    normalizaciones:"Normalización",ayuda:"Primeros pasos"})[name] ?? "Studio";
 const cat = key => ui.info?.categories[key] || label(key);
 const book = key => ui.info?.books[key] || key || "Sin manual";
 const short = value => String(value || "").slice(0,12);
@@ -121,7 +123,7 @@ async function request(path,params={},data) {
 
 function heading(title,body,actions=[]) {
   return h("div",{class:"page-head"},h("div",{},h("h1",{},title),body && h("p",{class:"lead"},body)),
-           actions.length && h("div",{class:"actions"},actions));
+           actions.length ? h("div",{class:"actions"},actions) : null);
 }
 
 function panel(title,subtitle,body,action=null,cls="") {
@@ -155,7 +157,7 @@ function metric(title,value,target,params,detail,cls="") {
 
 function smallRow(name,value,to,params={},tone="") {
   return h("div",{class:"mini-row"},tone && h("span",{class:"dot "+tone}),link(to,name,params),
-    h("strong",{class:tone},count(value)),icon("arrow"));
+    h("strong",{class:tone},typeof value==="string"?value:count(value)),icon("arrow"));
 }
 
 async function dashboard(container) {
@@ -262,10 +264,10 @@ function catalogue(container, params, review=false) {
       const rows=data.rows.map(r=>area==="canonical" ? [
         link("identidad",r.name,{id:r.id},"row-link"),cat(r.category),label(r.scope),r.name_en,
       ]:review ? [
-        link("expediente",r.name,{id:r.id,tab:"incidencias",issue:r.issue_id},"row-link"),
-        h("div",{},r.field,h("p",{class:"meta"},r.code)),status(r.severity),
+        link("cotejo",r.name,{id:r.id,issue:r.issue_id},"row-link"),
+        h("div",{},issueNames[r.code]||"Dato pendiente de cotejo"),status(r.severity),
         h("span",{},bookField(r.source_id),r.physical),h("div",{},status(r.status),
-          r.decision&&h("p",{class:"meta"},ui.info.issue_actions[r.decision.action])),
+          r.decision&&h("p",{class:"meta"},reviewTitles[r.decision.action]||ui.info.issue_actions[r.decision.action])),
       ]:[
         link("expediente",r.name,{id:r.id},"row-link"),cat(r.category),
         h("span",{},bookField(r.source_id),r.physical),status(r.resolution),status(r.status),
@@ -463,15 +465,15 @@ function issuePanel(record,doc,selected,reload) {
 function picker(labelText, onSelect, {candidate=false, category="", initial=null, canonicalOnly=false}={}) {
   const search=input("lookup",initial?.name||"",{type:"search",autocomplete:"off",placeholder:"Escribe parte del nombre"});
   const output=h("div",{class:"picker-results",role:"group","aria-label":"Coincidencias"});
-  const chosen=h("p",{class:"meta"},initial?.id||"Selecciona una coincidencia.");
+  const chosen=h("p",{class:"meta"},initial?.name||"Selecciona una coincidencia.");
   let serial=0,timer;
   search.addEventListener("input",()=>{
     clearTimeout(timer);
+    const ticket=++serial;
     onSelect(null);
     chosen.textContent="Selecciona una coincidencia.";
     timer=setTimeout(async()=>{
       const q=search.value.trim();
-      const ticket=++serial;
       if(q.length<2){output.replaceChildren();return;}
       try {
         const area=candidate?"documentary":"canonical";
@@ -486,7 +488,7 @@ function picker(labelText, onSelect, {candidate=false, category="", initial=null
         ];
         output.replaceChildren(...(rows.length?rows.map(r=>act(
           h("span",{},r.name,h("small",{class:"meta"}," · "+cat(r.category)+" · "+r.details)),()=>{
-            search.value=r.name;chosen.textContent=r.id;output.replaceChildren();onSelect(r);
+            search.value=r.name;chosen.textContent=r.name;output.replaceChildren();onSelect(r);
           },"text-button")):[h("p",{class:"meta"},"Sin coincidencias.")]));
       } catch(error){output.replaceChildren(h("p",{class:"meta critical"},error.message));}
     },180);
@@ -580,8 +582,8 @@ async function candidatePage(container,params) {
   review.style.setProperty("--viewer",(pref("split",108)/100)+"fr");
   container.replaceChildren(heading(record.name,book(record.source_id)+" · p. "+record.physical+
     " · "+cat(record.category)+" · "+label(record.status),
-    [link("editor",[icon("plus"),"Crear propuesta"],{source:candidateRef,scope:"proposal"},"button primary"),
-     link("editor","Crear variante",{source:candidateRef,scope:"variant"},"button")]),review);
+    [sheetLink(candidateRef,"Abrir ficha",{},"button primary"),
+     link("cotejo","Cotejar incidencias",{id:record.id},"button")]),review);
   doc.show();
   change(selected);
 }
@@ -1190,10 +1192,12 @@ async function render() {
   if(params.get("revision")&&ui.info.revisions.some(r=>r.id===params.get("revision"))){
     ui.revision=params.get("revision");$("revision").value=ui.revision;remember("revision",ui.revision);
   }
-  $("crumb").textContent=sectionName(page);
+  $("crumb").textContent=page==="fichas" && params.get("category") ? cat(params.get("category")) : sectionName(page);
   document.title=sectionName(page)+" · Compendium Studio";
   for(const node of $("nav").querySelectorAll("a")){
-    if(node.dataset.page===selectedArea(page))node.setAttribute("aria-current","page");
+    const selected = node.dataset.page===selectedArea(page) && (node.dataset.category||"")===(params.get("category")||"")
+      && (node.dataset.view||"")===(params.get("view")||(params.get("area")==="canonical"?"canonical":""));
+    if(selected)node.setAttribute("aria-current","page");
     else node.removeAttribute("aria-current");
   }
   $("sidebar").classList.remove("is-open");
@@ -1205,7 +1209,7 @@ async function render() {
   content.replaceChildren(fragment);
   const routes={inicio:dashboard,catalogo:catalogue,incidencias:(c,p)=>catalogue(c,p,true),expediente:candidatePage,
     identidad:identityPage,borradores:draftsPage,editor:editorPage,relaciones:relationsPage,
-    auditorias:auditPage,publicacion:publicationPage,clases:classPage};
+    auditorias:auditPage,publicacion:publicationPage,clases:classPage,...editorRoutes};
   try {
     await (routes[page]||dashboard)(fragment,params);
   }catch(error){
@@ -1219,8 +1223,7 @@ async function start() {
     ui.info=await request("/api/info");
     const prior=pref("revision",null);
     ui.revision=ui.info.revisions.some(r=>r.id===prior)?prior:ui.info.revision;
-    $("nav").replaceChildren(...sections.map(([key,title,glyph])=>h("a",
-      {href:href(key),class:"nav-item","data-page":key},icon(glyph),title)));
+    buildStudioNav($("nav"));
     $("search-icon").append(icon("search"));
     $("menu-button").append(icon("menu"));
     $("menu-button").addEventListener("click",()=>{
@@ -1240,16 +1243,16 @@ async function start() {
     });
     function search(){
       ui.focusSearch=true;
-      if(location.hash.startsWith("#catalogo")) {
+      if(location.hash.startsWith("#fichas")) {
         const field=$("content").querySelector("input[name=q]");
         if(field){field.focus();field.select();ui.focusSearch=false;return;}
       }
-      location.hash=href("catalogo");
+      location.hash=href("fichas");
     }
     $("quick-search").addEventListener("click",search);
     document.addEventListener("keydown",event=>{
       if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="k"){event.preventDefault();search();}
-      if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="s"&&ui.route?.startsWith("#editor")){
+      if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="s"&&["#editor","#ficha"].some(route=>ui.route?.startsWith(route))){
         event.preventDefault();$("content").querySelector("form")?.requestSubmit();
       }
     });
@@ -1265,5 +1268,3 @@ async function start() {
     $("content").replaceChildren(heading("No se pudo iniciar Studio",error.message,[act("Reintentar",start,"primary")]));
   }
 }
-
-start();

@@ -101,6 +101,11 @@ class Catalog:
             if filters.get(key):
                 criteria.append(f"c.{key}=?")
                 params.append(filters[key])
+        studio = filters.get("studio")=="yes"
+        if studio:
+            criteria.append("""NOT (c.category='class_feature' AND c.id LIKE '%-slots-%'
+                                   AND fold(coalesce(c.name_es,c.name_en)) IN
+                                   ('1st','2nd','3rd','4th','5th','6th','7th','8th','9th'))""")
         record_conditions = []
         if filters.get("manual"):
             record_conditions.append("r.source_id=?")
@@ -114,7 +119,21 @@ class Catalog:
         if record_conditions:
             criteria.append("""EXISTS(SELECT 1 FROM canonical_record r LEFT JOIN spell s ON s.version_id=r.version_id
                 WHERE r.canonical_id=c.id AND r.active AND """ + " AND ".join(record_conditions) + ")")
-        return sources,"c.*,coalesce(c.name_es,c.name_en,c.id) AS name",criteria,params,"fold(name),c.id"
+        columns = "c.*,coalesce(c.name_es,c.name_en,c.id) AS name"
+        if studio:
+            columns += """,(SELECT r.source_id FROM canonical_record r WHERE r.canonical_id=c.id AND r.active
+                              ORDER BY r.version_id DESC LIMIT 1) AS source_id,
+                (SELECT json_object('level',json_extract(v.payload,'$.level'),
+                                    'school',json_extract(v.payload,'$.school'),
+                                    'ritual',json_extract(v.payload,'$.ritual'),
+                                    'concentration',json_extract(v.payload,'$.concentration'),
+                                    'challenge_rating',json_extract(v.payload,'$.challenge_rating'),
+                                    'armor_class',json_extract(v.payload,'$.armor_class'),
+                                    'hit_points',json_extract(v.payload,'$.hit_points'))
+                 FROM canonical_record r JOIN entity_version v ON v.id=r.version_id
+                 WHERE r.canonical_id=c.id AND r.active ORDER BY r.version_id DESC LIMIT 1) AS editor_summary"""
+        ordering = "fold(name) DESC,c.id" if filters.get("sort")=="name_desc" else "fold(name),c.id"
+        return sources,columns,criteria,params,ordering
 
     @staticmethod
     def documentary_query(revision, filters, area):
@@ -163,6 +182,9 @@ class Catalog:
         if filters.get("kind"):
             criteria.append("c.kind=?")
             params.append(filters["kind"])
+        if filters.get("studio")=="yes":
+            criteria.append("""(c.kind IN ('entity','partial') OR
+                               (c.kind='component' AND c.category IN ('class_feature','racial_trait','table','progression')))""")
         if filters.get("availability") in ("located","unlocated"):
             exists = "EXISTS" if filters["availability"]=="located" else "NOT EXISTS"
             criteria.append(exists+"(SELECT 1 FROM pdf_review_field f WHERE (f.revision_id,f.candidate_id)=(c.revision_id,c.id))")
@@ -177,6 +199,10 @@ class Catalog:
         columns = """c.id,c.name,c.status,c.category,c.kind,c.resolution,p.source_id,p.physical,p.printed,
                      c.canonical_id,json_extract(c.fields,'$.level') AS level,s.title AS manual"""
         ordering = "fold(c.name),p.source_id,p.physical,c.id"
+        if filters.get("studio")=="yes":
+            columns += ",c.fields AS editor_fields"
+            if filters.get("sort")=="name_desc":
+                ordering = "fold(c.name) DESC,p.source_id,p.physical,c.id"
         if issues:
             columns += ",i.id AS issue_id,i.code,i.field,i.severity,i.explanation"
             ordering = ("CASE i.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 "
